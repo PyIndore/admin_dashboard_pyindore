@@ -116,27 +116,28 @@ admin_dashboard_pyindore/
     │   ├── api-docs/route.ts                     # Swagger UI (vanilla, via CDN)
     │   └── api/v1/
     │       ├── openapi.json/route.ts             # generated OpenAPI 3.0 spec
-    │       ├── public/
-    │       │   ├── ping/route.ts                 # dummy public endpoint
-    │       │   └── events/
-    │       │       ├── route.ts                  # GET list (published)
-    │       │       └── [slug]/route.ts           # GET detail by slug
-    │       └── admin/
-    │           ├── ping/route.ts                 # dummy protected endpoint
-    │           └── events/
-    │               ├── route.ts                  # GET all · POST create
-    │               └── [id]/route.ts             # GET · PATCH · DELETE
+    │       ├── public/                           # ping · events · site · pages/home · posts ·
+    │       │                                     #   testimonials · community-features · faq ·
+    │       │                                     #   social-links · inquiry-types · sponsors ·
+    │       │                                     #   members · contact   (thin re-export route files)
+    │       └── admin/                            # same resources (CRUD) · sections · contact-submissions
     ├── lib/
     │   ├── api/                  # errors, responses, route-handler, validate
-    │   ├── openapi/              # registry · schemas · paths · document · enabled
+    │   ├── crud/                 # generic foundation: in-memory-repository · crud-service ·
+    │   │                         #   crud-routes · crud-openapi · singleton · schema (helpers)
+    │   ├── openapi/              # registry · schemas · paths · document · resources · enabled
     │   ├── auth.ts               # requireAdmin() — static bearer token (TEMP)
-    │   └── slug.ts               # slugify()
+    │   └── slug.ts               # slugify() · resolveUniqueSlug()
     └── modules/
-        └── events/               # event.model (zod) · event.schema · event.dto
-                                  # events.repository (+memory, +factory) · events.service
+        ├── events/              # bespoke module (own repo/service/routes/openapi)
+        ├── testimonials.ts · community-features.ts · faq.ts · social-links.ts ·
+        │   inquiry-types.ts · sponsors.ts · members.ts · posts.ts   # one file each (generic CRUD)
+        ├── site-config.ts       # singleton
+        ├── sections.ts          # page sections (/pages/home)
+        └── contact.ts           # public submit + admin review
 ```
 
-_Pattern for future resources: a `modules/<resource>/` folder (model/schema/dto/repository/service) + thin routes under `app/api/v1/{public,admin}/<resource>/`._
+_Pattern for a new collection resource: one `modules/<resource>.ts` (fields + seed + wiring via `lib/crud`) + three thin route files under `app/api/v1/{public,admin}/<resource>/`._
 
 ---
 
@@ -177,66 +178,75 @@ _**The most important section.** This is what the community website depends on. 
 
 ### Endpoints / Operations (public, read-only)
 
-_**Events + ping are implemented (✅)**; the rest are planned (🔶) and mirror the website's Consumed API Contract. Public responses are **published-only DTOs** (drafts and internal fields dropped)._
+_All public endpoints below are **implemented (✅)**. Lists are paginated (`?page`, `?pageSize`); collections are published-only and ordered by `order`. Public DTOs drop `status` + `createdAt`/`updatedAt`. Media uploads are the only deferred piece (🔶, needs Supabase Storage)._
 
 | Path | Method | Purpose | Response | Status |
 | ---- | ------ | ------- | -------- | ------ |
 | `/api/v1/public/ping` | GET | Liveness/echo for the public surface | `{ status, service, version, timestamp }` | ✅ |
-| `/api/v1/public/events` | GET | List published events (`?when=upcoming\|past`, `?page`, `?pageSize`) | `{ items: PublicEventDto[], page, pageSize, total }` | ✅ |
+| `/api/v1/public/events` | GET | List published events (`?when=upcoming\|past`) | `{ items: PublicEventDto[], … }` | ✅ |
 | `/api/v1/public/events/:slug` | GET | Single published event | `PublicEventDto` | ✅ |
-| `/api/v1/public/site` | GET | Global config (brand, theme, SEO, nav, footer, contact) | `SiteConfig` | 🔶 |
-| `/api/v1/public/pages/home` | GET | Ordered editable copy blocks | `SectionBlock[]` | 🔶 |
-| `/api/v1/public/posts` · `/posts/:slug` | GET | Published blog posts | `Post[]` · `Post` | 🔶 |
-| `/api/v1/public/members` | GET | Members / speakers | `Member[]` | 🔶 |
-| `/api/v1/public/testimonials` | GET | Published testimonials | `Testimonial[]` | 🔶 |
-| `/api/v1/public/community-features` | GET | Feature cards | `CommunityFeature[]` | 🔶 |
-| `/api/v1/public/faq` | GET | FAQ entries | `FAQ[]` | 🔶 |
-| `/api/v1/public/social-links` | GET | Social platform links | `SocialLink[]` | 🔶 |
-| `/api/v1/public/sponsors` | GET | Sponsors / partners | `Sponsor[]` | 🔶 |
-| `/api/v1/public/inquiry-types` | GET | Contact-form options | `InquiryType[]` | 🔶 |
-| `/api/v1/public/contact` | POST | Receive a contact submission | `{ ok: true }` | 🔶 |
+| `/api/v1/public/site` | GET | Global config (brand, theme, SEO, nav, footer, contact) | `SiteConfig` | ✅ |
+| `/api/v1/public/pages/home` | GET | Ordered published content sections | `SectionPublic[]` (array) | ✅ |
+| `/api/v1/public/posts` · `/posts/:slug` | GET | Published blog posts | `{ items: PostPublic[], … }` · `PostPublic` | ✅ |
+| `/api/v1/public/members` | GET | Members / speakers | `{ items: MemberPublic[], … }` | ✅ |
+| `/api/v1/public/testimonials` | GET | Published testimonials | `{ items: TestimonialPublic[], … }` | ✅ |
+| `/api/v1/public/community-features` | GET | Feature cards | `{ items: CommunityFeaturePublic[], … }` | ✅ |
+| `/api/v1/public/faq` | GET | FAQ entries | `{ items: FaqPublic[], … }` | ✅ |
+| `/api/v1/public/social-links` | GET | Social platform links | `{ items: SocialLinkPublic[], … }` | ✅ |
+| `/api/v1/public/sponsors` | GET | Sponsors / partners | `{ items: SponsorPublic[], … }` | ✅ |
+| `/api/v1/public/inquiry-types` | GET | Contact-form options | `{ items: InquiryTypePublic[], … }` | ✅ |
+| `/api/v1/public/contact` | POST | Receive a contact submission | `{ ok: true }` | ✅ |
 
-> **`PublicEventDto`** = the `Event` model minus `status`, `createdAt`, `updatedAt`.
+> Each `<Resource>Public` DTO = the resource model minus `status`, `createdAt`, `updatedAt`.
 
 ### Admin API (authenticated, read/write)
 
 _Namespaced under `/api/v1/admin/*`, gated by `requireAdmin` (Bearer `ADMIN_API_TOKEN` — TEMPORARY, see Backlog). Returns the **full** model (incl. drafts/timestamps). **Never** exposed on the public surface._
 
-| Path | Method | Purpose | Status |
-| ---- | ------ | ------- | ------ |
-| `/api/v1/admin/ping` | GET | Protected liveness check | ✅ |
-| `/api/v1/admin/events` | GET | List all events (`?status=draft\|published`, pagination) | ✅ |
-| `/api/v1/admin/events` | POST | Create an event → `201`; `409` on slug clash | ✅ |
-| `/api/v1/admin/events/:id` | GET | Get any event by id | ✅ |
-| `/api/v1/admin/events/:id` | PATCH | Partial update | ✅ |
-| `/api/v1/admin/events/:id` | DELETE | Delete → `204` | ✅ |
+**Collections** — each has the same 5 operations (✅ implemented):
+`GET /admin/<resource>` (list incl. drafts, `?status=`) · `POST /admin/<resource>` (create → 201) · `GET|PATCH|DELETE /admin/<resource>/:id`.
 
-Future content types (posts, members, `SiteConfig`/theme, section copy, etc.) follow the same CRUD + publish/reorder/media-upload pattern. 🔶
+| `<resource>` | Notes |
+| ---- | ----- |
+| `events` | slug-based; `409` on slug clash |
+| `posts` | slug-based; `409` on slug clash |
+| `testimonials`, `community-features`, `faq`, `social-links`, `inquiry-types`, `sponsors`, `members` | plain ordered collections |
+
+**Singleton & bespoke** (✅ implemented):
+
+| Path | Method | Purpose |
+| ---- | ------ | ------- |
+| `/api/v1/admin/ping` | GET | Protected liveness check |
+| `/api/v1/admin/site` | GET · PATCH | Read / update the `SiteConfig` singleton (PATCH replaces top-level sections) |
+| `/api/v1/admin/sections` | GET · POST | List / create page sections |
+| `/api/v1/admin/sections/:id` | GET · PATCH · DELETE | Manage a section |
+| `/api/v1/admin/contact-submissions` | GET | List submissions (`?handled=true\|false`) |
+| `/api/v1/admin/contact-submissions/:id` | GET · PATCH · DELETE | View, mark `handled`, delete |
+
+Media uploads (image fields currently take URLs) are deferred — they need Supabase Storage (Backlog). 🔶
 
 ---
 
 ## Data Models
 
-_Source-of-truth models live in the DB; map to public DTOs before serving. All 🔶 — to be finalised when the schema is designed. Fields mirror the community website's content sections (see that repo's view models)._
+_All implemented (✅) as zod schemas (the single source of truth for types + OpenAPI). Collections share `id`, `status (draft|published)`, `order`, `createdAt`, `updatedAt`; public DTOs drop `status` + timestamps. Currently in-memory; schemas → Supabase per Backlog._
 
 **Global / site config (the "everything editable" backbone):**
-- **SiteConfig** 🔶 — singleton: `id, brandName, logoAssetId, faviconAssetId, seoTitleDefault, seoDescriptionDefault, openGraph, contactEmail, contactLocation, updatedAt`.
-- **ThemeConfig** 🔶 — admin-editable design tokens: `id, colors (json: brandPrimary, brandSecondary, …), background, fonts`. Served so the website applies them via CSS variables — colour/background changes need no deploy.
-- **NavLink** 🔶 — `id, label, href, order, location (header|footer)`.
-- **SectionBlock** 🔶 — editable copy per home-page section: `id, key (hero|about|events|community|contact|…), heading, subheading, body?, cta (label/href)?, stats? (json), order, status`.
-- **MediaAsset** 🔶 — `id, url, alt, kind (logo|background|cover|avatar|…), uploadedAt` (Supabase Storage object).
+- **SiteConfig** ✅ — singleton (nested, not a collection): `{ brand{name,logoUrl,faviconUrl,tagline}, theme{colors(record),background,fonts{heading,body}}, seo{titleDefault,descriptionDefault,ogImage}, contact{email,location}, header{ctaLabel,ctaHref}, nav[{label,href,location,order}], footer{blurb,resourceLinks[],newsletterCopy,copyright,legalLinks[],madeWithText} }`. **ThemeConfig is `theme` nested here** (not a separate endpoint). PATCH replaces top-level sections.
+- **Section** ✅ — editable copy per page block: `id, page (default "home"), key (hero|about|events-intro|community-intro|contact-intro), eyebrow?, heading?, subheading?, body?, ctas[{label,href}], items[] (flexible: pills/mission/tiles), data (json escape-hatch), status, order, …ts`. Public `/pages/home` returns published sections for page `home`, ordered.
 
 **Content collections:**
-- **Event** ✅ (implemented) — `id (uuid), slug (unique), title, description, type (Workshop|Seminar|Meetup|Talk|Hackathon), startsAt (ISO), endsAt (ISO|null), venue, speaker (string|null), coverImageUrl (|null), registrationUrl (|null), status (draft|published), attendees (number|null, past), createdAt, updatedAt`. Public DTO drops `status` + timestamps. Upcoming/past derived from `startsAt`/`endsAt` vs now. _(Currently in-memory; schema → Supabase per Backlog.)_
-- **Member / Speaker** 🔶 — `id, name, role, bio?, avatar?, socials[], status, order`.
-- **Post (Blog)** 🔶 — `id, title, slug, excerpt, body, coverImage?, author, publishedAt, status`.
-- **Testimonial** 🔶 — `id, name, role, content, avatar?, status, order`.
-- **CommunityFeature** 🔶 — `id, icon, title, description, order, status`.
-- **FAQ** 🔶 — `id, question, answer, order, status`.
-- **Sponsor / Partner** 🔶 — `id, name, logo, url, tier?, order`.
-- **SocialLink** 🔶 — `id, platform, label, url, order` (Telegram, WhatsApp, LinkedIn, GitHub, Meetup, Luma, Twitter/X).
-- **InquiryType** 🔶 — `id, value, label, order` (contact-form select options).
-- **ContactSubmission** 🔶 — `id, name, email, type, message, createdAt, handled` (write target of `POST /contact`).
+- **Event** ✅ — `id, slug, title, description, type (Workshop|Seminar|Meetup|Talk|Hackathon), startsAt, endsAt|null, venue, speaker|null, coverImageUrl|null, registrationUrl|null, status, attendees|null, …ts`. _(Not on the generic CRUD base — its own module.)_
+- **Post** ✅ — `id, slug, title, excerpt, body (markdown), coverImageUrl|null, author, publishedAt|null, status, order, …ts`. slug auto-derived from title.
+- **Member** ✅ — `id, name, role, bio|null, avatarUrl|null, socials[{platform,url}], status, order, …ts`.
+- **Testimonial** ✅ — `id, name, role, content, avatarUrl|null, status, order, …ts`.
+- **CommunityFeature** ✅ — `id, icon, title, description, status, order, …ts`.
+- **Faq** ✅ — `id, question, answer, status, order, …ts`.
+- **Sponsor** ✅ — `id, name, logoUrl|null, url, tier|null, status, order, …ts`.
+- **SocialLink** ✅ — `id, platform, label, description|null, url, status, order, …ts` (Telegram, WhatsApp, LinkedIn, GitHub, Meetup, Luma, Twitter/X).
+- **InquiryType** ✅ — `id, value, label, status, order, …ts` (contact-form select options).
+- **ContactSubmission** ✅ — `id, name, email, type, message, handled, createdAt` (write target of `POST /contact`; admin-reviewed). Not a publish/order collection.
+- **MediaAsset** 🔶 — deferred (needs Supabase Storage). Image fields currently store URLs.
 
 **Auth:**
 - **AdminUser** 🔶 — managed by Supabase Auth (likely); app-side `role` for authorization. Never exposed publicly.
@@ -288,6 +298,7 @@ _What was decided, alternatives, why. Tag: [FE] / [BE] / [CONTRACT] / [INFRA] / 
 - **[BE] Layered architecture: route handler → service → repository ✅** — thin routes (validate + delegate), domain logic in services, storage behind an `EventsRepository` interface. Makes the in-memory → Supabase swap a one-file change in the factory.
 - **[BE] Events in-memory + admin auth via static bearer token ✅ (TEMPORARY)** — unblocks the API before Supabase and real auth land. Both tracked in **Backlog**.
 - **[BE] API docs: OpenAPI generated from zod, rendered by vanilla Swagger UI ✅** — `@asteasolutions/zod-to-openapi` (pinned 7.3.4 for zod 3) builds the spec from the same schemas used for validation (one source of truth). Swagger UI is loaded as the prebuilt `swagger-ui-dist` bundle from a CDN rather than `swagger-ui-react`, which has documented React 19 / Turbopack issues on this stack. Spec at `/api/v1/openapi.json`, UI at `/api-docs`.
+- **[BE] Generic CRUD foundation for collection resources ✅** — `src/lib/crud/` (in-memory base repository, `CrudService`, route + OpenAPI factories, schema helpers). The ~8 near-identical collections (testimonials, posts, members, …) are each ~40 lines (their fields + seed + wiring); they all get publish-visibility, ordering, pagination, optional unique slug, full CRUD, and self-documenting OpenAPI for free. **Events was left on its own module** (untouched) — it can be retrofitted onto the base later (Backlog). Singletons (`SiteConfig`) and the contact write/review flow use sibling helpers.
 - _More added as the stack is approved._
 
 ---
@@ -346,7 +357,10 @@ corepack pnpm dev               # → http://localhost:3001  (admin on 3001; web
 
 # smoke test:
 curl http://localhost:3001/api/v1/public/ping
+curl http://localhost:3001/api/v1/public/site
+curl http://localhost:3001/api/v1/public/testimonials
 curl -H "Authorization: Bearer $ADMIN_API_TOKEN" http://localhost:3001/api/v1/admin/events
+# browse all endpoints: http://localhost:3001/api-docs
 ```
 - pnpm runs via **corepack** (no global pnpm needed). `pnpm-workspace.yaml` acknowledges `sharp`/`unrs-resolver` as unbuilt (they ship prebuilt binaries) so pnpm commands exit cleanly.
 - The community website points `NEXT_PUBLIC_API_BASE_URL` at `http://localhost:3001/api/v1/public`.
@@ -372,8 +386,11 @@ curl -H "Authorization: Bearer $ADMIN_API_TOKEN" http://localhost:3001/api/v1/ad
 _Choices we made deliberately to move fast, that **must** be revisited. Each is a temporary stand-in, not the final design. Remove an item (move it to the Changelog) once it's properly resolved._
 
 - [ ] **[BE][AUTH] Replace the static `ADMIN_API_TOKEN` bearer auth** (`src/lib/auth.ts`) with the real auth mechanism (likely **Supabase Auth**: sessions/roles, RLS). The token is a single shared secret with no users, roles, rotation, or revocation. _Revisit when auth is finalised._
-- [ ] **[BE][DATA] Replace the in-memory `EventsRepository`** (`events.repository.memory.ts`) with a **Supabase** implementation — `events` table + migration + RLS, then switch `events.repository.factory.ts`. In-memory data is process-local and resets on restart. _Revisit when Supabase is wired._
-- [ ] **[BE][SECURITY] Public API hardening** — CORS allow-list (`PUBLIC_CORS_ORIGINS`) and rate limiting are not implemented yet on the public surface.
+- [ ] **[BE][DATA] Replace the in-memory stores with Supabase** — the events repository **and** the generic `InMemoryRepository`/`InMemorySingleton` (every content collection, SiteConfig, sections, contact submissions). All data is process-local and resets on restart. Add tables + migrations + RLS and swap the repositories.
+- [ ] **[BE] Media uploads** — image fields (`logoUrl`, `coverImageUrl`, `avatarUrl`, theme/background) currently store URLs. Add Supabase Storage upload endpoints + a `MediaAsset` model.
+- [ ] **[BE] Retrofit Events onto the generic CRUD foundation** (`lib/crud`) for uniformity, and dedupe the slug logic (events has its own copy of the resolve/ensure helpers vs `lib/slug.resolveUniqueSlug`).
+- [ ] **[BE] Sections page-filtering & contact email** — `/pages/home` is hard-coded to page `home` (fine while there's one page); generalise when more pages exist. Contact submissions are stored + admin-reviewed only; **no email notification** yet.
+- [ ] **[BE][SECURITY] Public API hardening** — CORS allow-list (`PUBLIC_CORS_ORIGINS`) and rate limiting are not implemented yet on the public surface (esp. `POST /contact`).
 - [ ] **[INFRA] Test framework** — no automated tests yet. Add Vitest + service/route/contract tests (the events service and slug logic are the first candidates).
 - [ ] **[BE][SECURITY] API docs hardening** — `/api-docs` + `/api/v1/openapi.json` are public (no secrets exposed, only endpoint shapes); decide whether to disable (`API_DOCS_ENABLED=false`) or protect them in production. Swagger UI assets load from the jsDelivr CDN; vendor `swagger-ui-dist` into `public/` if offline/self-hosted docs are required.
 
@@ -411,3 +428,4 @@ _One row per session. Scope tags: `[FE]` admin UI · `[BE]` backend · `[CONTRAC
 | 2026-06-21 | [BE][CONTRACT] | Scaffolded Next.js app and built the API foundation: versioned `/api/v1`, error/response envelope with `x-request-id`, zod validation, `requireAdmin` static-token auth. Added dummy `public/ping` + `admin/ping`, and the full **Events** resource (public read `GET /events`, `/events/:slug`; admin `GET`/`POST`/`GET :id`/`PATCH`/`DELETE`) on a layered route→service→repository stack with an in-memory store. Added `zod`, `ADMIN_API_TOKEN`, and a **Backlog** section. Verified all endpoints end-to-end. |
 | 2026-06-21 | [BE][DOCS] | Added **OpenAPI/Swagger docs**: refactored the `Event` model to a zod schema (single source of truth → type + docs), generated an OpenAPI 3.0 spec from the zod schemas via `@asteasolutions/zod-to-openapi` (`src/lib/openapi/*`), served at `/api/v1/openapi.json` and rendered with vanilla Swagger UI at `/api-docs`. Added `API_DOCS_ENABLED`. Resolved the OpenAPI Backlog item; verified the spec (9 ops, secured admin, all schemas) and the docs page. |
 | 2026-06-21 | [BE] | Fixed Swagger UI "Try it out" `ERR_CONNECTION_REFUSED`: the spec's `servers` URL is now set to the request's own origin (any port / behind a proxy) instead of a hardcoded `localhost:3001`. Pinned the `dev`/`start` scripts to `--port 3001` to match the documented admin port. |
+| 2026-06-21 | [BE][CONTRACT] | Built the **rest of the content surface** on a new generic CRUD foundation (`src/lib/crud/*`): collections **testimonials, community-features, faq, social-links, inquiry-types, sponsors, members, posts** (slug-based), the **SiteConfig** singleton (theme nested), page **sections** (`/pages/home`), and **contact** (public POST + admin review). Each public + admin surface, seeded from the live site content, auto-documented in `/api-docs` (now 39 paths). Events untouched. Verified all endpoints + Events regression (0 failures). Media uploads remain the only deferred piece. |

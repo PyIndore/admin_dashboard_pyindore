@@ -8,6 +8,7 @@ import { OpenApiGeneratorV3 } from "@asteasolutions/zod-to-openapi";
 import { registry } from "./registry";
 import "./schemas";
 import "./paths";
+import "./resources";
 
 let cached: ReturnType<OpenApiGeneratorV3["generateDocument"]> | undefined;
 
