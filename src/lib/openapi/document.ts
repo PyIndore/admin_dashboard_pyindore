@@ -22,7 +22,8 @@ export function getOpenApiDocument() {
           "Public read + admin read/write API for PyIndore community content. " +
           "Admin operations require a bearer token (Authorize → paste ADMIN_API_TOKEN).",
       },
-      servers: [{ url: "http://localhost:3001", description: "Local development" }],
+      // `servers` is injected per-request in the openapi.json route so "Try it
+      // out" targets whatever origin the docs are served from (any port / prod).
       tags: [{ name: "Health" }, { name: "Events (public)" }, { name: "Events (admin)" }],
     });
   }
