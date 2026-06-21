@@ -6,7 +6,7 @@
 >
 > Legend: ✅ = in place / decided · 🔶 = **proposed, pending owner approval** · ⛔ = explicitly out of scope.
 >
-> **Current state: greenfield.** The repo contains only a `.gitignore` (Next.js flavour). Nothing below marked 🔶 is committed yet — it is a starting proposal to confirm during Bootstrap.
+> **Current state: early build.** The Next.js app is scaffolded and the first backend slice is implemented — a versioned API foundation (`/api/v1`), two dummy endpoints, and the full **Events** resource (public read + admin read/write) on an **in-memory** store with **static-token** admin auth. Supabase, real auth, and the admin UI are not built yet. Temporary decisions are tracked in the **Backlog** section.
 
 ---
 
@@ -57,27 +57,27 @@ _All 🔶 until Bootstrap approval. The `.gitignore` signals an intended Next.js
 ### Admin UI
 | Layer | Choice | Version | Notes |
 | ----- | ------ | ------- | ----- |
-| Language | TypeScript 🔶 | — | match the community website for consistency |
-| Framework | Next.js (App Router) 🔶 | — | implied by `.gitignore` |
-| Styling | Tailwind CSS 🔶 | — | reuse the website's tokens/brand where sensible |
-| Data layer | Server components + a typed fetch/query layer 🔶 | — | — |
+| Language | TypeScript ✅ | 5.x | `strict` |
+| Framework | Next.js (App Router) ✅ | 16.2.9 | React 19; scaffolded |
+| Styling | Tailwind CSS ✅ | 4.x | admin UI screens not built yet |
+| Data layer | Server components + a typed fetch/query layer 🔶 | — | for the admin UI (not built) |
 
 ### Backend
 | Layer | Choice | Version | Notes |
 | ----- | ------ | ------- | ----- |
-| Runtime | Node.js (Next.js route handlers) 🔶 | — | or a standalone service if it outgrows Next |
-| API style | REST + JSON ✅ | — | `public` (read) + `admin` (read/write) namespaces |
-| Database | **Supabase** (managed Postgres) ✅ | — | relational fits the content model; gives DB + Auth + Storage in one |
-| Data access | supabase-js client (PostgREST) ✅, optionally Drizzle for typed queries 🔶 | — | migrations via Supabase migrations / SQL |
-| Auth | **Supabase Auth** (likely) 🔶 — **not finalised** | — | admin-only; public API stays unauthenticated/read-key. "We'll decide exactly how" |
-| Validation | zod 🔶 | — | validate request bodies + shape public DTOs |
-| File/media storage | **Supabase Storage** ✅ | — | logos, backgrounds, event/gallery/member images |
+| Runtime | Node.js (Next.js route handlers) ✅ | — | handlers under `src/app/api/v1/*` |
+| API style | REST + JSON ✅ | — | versioned `/api/v1`; `public` (read) + `admin` (read/write) |
+| Database | **Supabase** (managed Postgres) ✅ decided | — | not wired yet — in-memory store in use (see Backlog) |
+| Data access | Repository interface; **in-memory now → supabase-js later** ✅ | — | swap in `events.repository.factory.ts` |
+| Auth | **Supabase Auth** (likely) 🔶 — **not finalised**; static bearer token in use now | — | admin-only; public API stays unauthenticated/read-key |
+| Validation | zod ✅ | 3.25.76 | request body + query validation at the boundary |
+| File/media storage | **Supabase Storage** ✅ decided | — | not wired yet |
 
 ### Shared / Tooling
 | Layer | Choice | Version | Notes |
 | ----- | ------ | ------- | ----- |
-| Package manager | pnpm 🔶 | — | match the community website |
-| Lint / Format | ESLint + Prettier 🔶 | — | — |
+| Package manager | pnpm ✅ | 11.8 (via corepack) | `pnpm-lock.yaml`; `pnpm-workspace.yaml` acks unbuilt `sharp`/`unrs-resolver` |
+| Lint / Format | ESLint ✅ · Prettier 🔶 | 9.x | `eslint-config-next` flat config |
 
 ---
 
@@ -88,41 +88,55 @@ _Empty — nothing installed yet. Populate as packages are added; keep in sync w
 ### Admin UI
 | Package | Purpose | Added |
 | ------- | ------- | ----- |
-| _none yet_ | — | — |
+| next, react, react-dom | App framework + UI runtime | scaffold |
+| tailwindcss, @tailwindcss/postcss | Styling | scaffold |
 
 ### Backend
 | Package | Purpose | Added |
 | ------- | ------- | ----- |
-| _none yet_ | — | — |
+| zod | Request body + query validation at API boundaries | events API |
+| @asteasolutions/zod-to-openapi (7.3.4, pinned for zod 3) | Generate the OpenAPI spec from zod schemas | API docs |
 
 ---
 
 ## File Structure
 
-_Current = essentially empty. 🔶 target shape below (confirm during Bootstrap)._
+_Current shape (grows as features land)._
 
 ```
 admin_dashboard_pyindore/
-├── CLAUDE.md             # AI working agreement
-├── ARCHITECTURE.md       # this file
-└── .gitignore            # Next.js flavour (only committed file today)
+├── CLAUDE.md · ARCHITECTURE.md · AGENTS.md · README.md
+├── .env.example                       # documents ADMIN_API_TOKEN (committed)
+├── next.config.ts · tsconfig.json · eslint.config.mjs · postcss.config.mjs
+├── pnpm-workspace.yaml · pnpm-lock.yaml
+├── public/
+└── src/
+    ├── app/
+    │   ├── layout.tsx · page.tsx · globals.css   # default scaffold (admin UI TBD)
+    │   ├── api-docs/route.ts                     # Swagger UI (vanilla, via CDN)
+    │   └── api/v1/
+    │       ├── openapi.json/route.ts             # generated OpenAPI 3.0 spec
+    │       ├── public/
+    │       │   ├── ping/route.ts                 # dummy public endpoint
+    │       │   └── events/
+    │       │       ├── route.ts                  # GET list (published)
+    │       │       └── [slug]/route.ts           # GET detail by slug
+    │       └── admin/
+    │           ├── ping/route.ts                 # dummy protected endpoint
+    │           └── events/
+    │               ├── route.ts                  # GET all · POST create
+    │               └── [id]/route.ts             # GET · PATCH · DELETE
+    ├── lib/
+    │   ├── api/                  # errors, responses, route-handler, validate
+    │   ├── openapi/              # registry · schemas · paths · document · enabled
+    │   ├── auth.ts               # requireAdmin() — static bearer token (TEMP)
+    │   └── slug.ts               # slugify()
+    └── modules/
+        └── events/               # event.model (zod) · event.schema · event.dto
+                                  # events.repository (+memory, +factory) · events.service
 ```
 
-🔶 **Proposed target (Next.js single-app):**
-```
-admin_dashboard_pyindore/
-├── prisma/ (or drizzle/)        # schema + migrations
-├── src/
-│   ├── app/
-│   │   ├── (admin)/             # authenticated admin UI routes
-│   │   └── api/
-│   │       ├── public/          # read-only API consumed by the website
-│   │       └── admin/           # authenticated read/write API
-│   ├── lib/                     # db client, auth, services
-│   ├── server/ or services/     # domain logic (fat services)
-│   └── types/                   # shared domain + DTO types, zod schemas
-└── …config (next, tailwind, tsconfig, eslint)
-```
+_Pattern for future resources: a `modules/<resource>/` folder (model/schema/dto/repository/service) + thin routes under `app/api/v1/{public,admin}/<resource>/`._
 
 ---
 
@@ -152,36 +166,52 @@ _**The most important section.** This is what the community website depends on. 
 > **The website is 100% content-managed.** Every word, image, logo/favicon, brand/theme colour, background, nav label, CTA, footer line, and SEO string on the community website is owned here and served through this API. There is no content on the website that can't be edited from this dashboard. The public API surface therefore covers **global config + theme + per-section copy + every content collection**, not just events/posts.
 
 - **Protocol:** ✅ REST + JSON.
-- **Base path:** `/api/public` 🔶 (versioned once stable, e.g. `/api/public/v1`).
-- **Base URL (dev):** 🔶 e.g. `http://localhost:3001` (port distinct from the website's `3000`).
+- **Base path:** `/api/v1/public` ✅ (versioned — see Versioning).
+- **Base URL (dev):** `http://localhost:3001` ✅ (admin runs on 3001; website on 3000).
 - **Base URL (prod):** 🔶 TBD.
-- **Auth:** 🔶 unauthenticated read, or a public read-key; **CORS allow-list** for the website's origins; **rate-limited**.
-- **Versioning strategy:** 🔶 URL prefix once the shape stabilises; additive-only changes between versions.
-- **Schema source of truth:** 🔶 generate/maintain an OpenAPI doc for the website team.
+- **Auth:** public endpoints are unauthenticated reads. 🔶 CORS allow-list + rate-limiting not yet implemented (Backlog).
+- **Versioning strategy:** ✅ URL prefix `/api/v1`. Additive changes stay in `v1`; breaking changes go to a new `/api/v2`.
+- **Response conventions:** ✅ success returns the payload directly; lists are `{ items, page, pageSize, total }`; every response carries an `x-request-id` header.
+- **Errors:** ✅ see Error Contract — `{ error: { code, message, details? }, requestId }`.
+- **Schema source of truth:** ✅ **OpenAPI 3.0 spec generated from the zod schemas** — served at `GET /api/v1/openapi.json` and browsable via **Swagger UI at `/api-docs`** (covers all public + admin endpoints; "Authorize" with the bearer token for admin try-it-out). Toggle with `API_DOCS_ENABLED`.
 
 ### Endpoints / Operations (public, read-only)
 
-_Endpoint **set** is agreed and mirrors the website's Consumed API Contract; individual DTO shapes (🔶) are locked here before the website depends on them. Only `published` rows are ever returned; map DB models → public DTOs (drop drafts/internal fields)._
+_**Events + ping are implemented (✅)**; the rest are planned (🔶) and mirror the website's Consumed API Contract. Public responses are **published-only DTOs** (drafts and internal fields dropped)._
 
-| Path | Method | Purpose | Response (public DTO) | Consumed by (website) | Status |
-| ---- | ------ | ------- | --------------------- | --------------------- | ------ |
-| `/api/public/site` | GET | Global config: brand (name, logo, favicon), theme (colours/background/fonts), SEO defaults, nav, header/footer CTAs, footer, contact info | `SiteConfig` | layout/header/footer/theme | 🔶 |
-| `/api/public/pages/home` | GET | Ordered editable copy blocks (hero, about + stats, section intros, CTAs) | `SectionBlock[]` | all home sections | 🔶 |
-| `/api/public/events` | GET | List events (`?status=upcoming\|past`, pagination) | `Event[]` | Events | 🔶 |
-| `/api/public/events/:slug` | GET | Single event detail | `Event` | Event detail | 🔶 |
-| `/api/public/posts` | GET | Published blog posts | `Post[]` | Blog | 🔶 |
-| `/api/public/posts/:slug` | GET | Single post | `Post` | Blog detail | 🔶 |
-| `/api/public/members` | GET | Members / speakers | `Member[]` | Members/speakers | 🔶 |
-| `/api/public/testimonials` | GET | Published testimonials | `Testimonial[]` | Community | 🔶 |
-| `/api/public/community-features` | GET | "What you get" feature cards | `CommunityFeature[]` | Community | 🔶 |
-| `/api/public/faq` | GET | FAQ entries | `FAQ[]` | Contact | 🔶 |
-| `/api/public/social-links` | GET | Social platform links | `SocialLink[]` | header/community/contact/footer | 🔶 |
-| `/api/public/sponsors` | GET | Sponsors / partners | `Sponsor[]` | Sponsors | 🔶 |
-| `/api/public/inquiry-types` | GET | Contact-form inquiry options | `InquiryType[]` | Contact form | 🔶 |
-| `/api/public/contact` | POST | Receive a contact submission | `{ ok: true }` | Contact form | 🔶 |
+| Path | Method | Purpose | Response | Status |
+| ---- | ------ | ------- | -------- | ------ |
+| `/api/v1/public/ping` | GET | Liveness/echo for the public surface | `{ status, service, version, timestamp }` | ✅ |
+| `/api/v1/public/events` | GET | List published events (`?when=upcoming\|past`, `?page`, `?pageSize`) | `{ items: PublicEventDto[], page, pageSize, total }` | ✅ |
+| `/api/v1/public/events/:slug` | GET | Single published event | `PublicEventDto` | ✅ |
+| `/api/v1/public/site` | GET | Global config (brand, theme, SEO, nav, footer, contact) | `SiteConfig` | 🔶 |
+| `/api/v1/public/pages/home` | GET | Ordered editable copy blocks | `SectionBlock[]` | 🔶 |
+| `/api/v1/public/posts` · `/posts/:slug` | GET | Published blog posts | `Post[]` · `Post` | 🔶 |
+| `/api/v1/public/members` | GET | Members / speakers | `Member[]` | 🔶 |
+| `/api/v1/public/testimonials` | GET | Published testimonials | `Testimonial[]` | 🔶 |
+| `/api/v1/public/community-features` | GET | Feature cards | `CommunityFeature[]` | 🔶 |
+| `/api/v1/public/faq` | GET | FAQ entries | `FAQ[]` | 🔶 |
+| `/api/v1/public/social-links` | GET | Social platform links | `SocialLink[]` | 🔶 |
+| `/api/v1/public/sponsors` | GET | Sponsors / partners | `Sponsor[]` | 🔶 |
+| `/api/v1/public/inquiry-types` | GET | Contact-form options | `InquiryType[]` | 🔶 |
+| `/api/v1/public/contact` | POST | Receive a contact submission | `{ ok: true }` | 🔶 |
+
+> **`PublicEventDto`** = the `Event` model minus `status`, `createdAt`, `updatedAt`.
 
 ### Admin API (authenticated, read/write)
-_Full CRUD over **every** content type above — including `SiteConfig`/theme and the per-section copy blocks — plus publish/unpublish, reorder, media upload (Supabase Storage), and reviewing/handling contact submissions. Namespaced under `/api/admin/*`, gated by auth, **never** exposed on the public surface. Detailed once the admin UI is built._ 🔶
+
+_Namespaced under `/api/v1/admin/*`, gated by `requireAdmin` (Bearer `ADMIN_API_TOKEN` — TEMPORARY, see Backlog). Returns the **full** model (incl. drafts/timestamps). **Never** exposed on the public surface._
+
+| Path | Method | Purpose | Status |
+| ---- | ------ | ------- | ------ |
+| `/api/v1/admin/ping` | GET | Protected liveness check | ✅ |
+| `/api/v1/admin/events` | GET | List all events (`?status=draft\|published`, pagination) | ✅ |
+| `/api/v1/admin/events` | POST | Create an event → `201`; `409` on slug clash | ✅ |
+| `/api/v1/admin/events/:id` | GET | Get any event by id | ✅ |
+| `/api/v1/admin/events/:id` | PATCH | Partial update | ✅ |
+| `/api/v1/admin/events/:id` | DELETE | Delete → `204` | ✅ |
+
+Future content types (posts, members, `SiteConfig`/theme, section copy, etc.) follow the same CRUD + publish/reorder/media-upload pattern. 🔶
 
 ---
 
@@ -197,7 +227,7 @@ _Source-of-truth models live in the DB; map to public DTOs before serving. All �
 - **MediaAsset** 🔶 — `id, url, alt, kind (logo|background|cover|avatar|…), uploadedAt` (Supabase Storage object).
 
 **Content collections:**
-- **Event** 🔶 — `id, title, slug, description, type (Workshop|Seminar|Meetup|…), startsAt, endsAt, venue, speaker(s), coverImage?, registrationUrl?, status (draft|published), attendees? (past), createdAt, updatedAt`. Upcoming vs. past derived from `startsAt`.
+- **Event** ✅ (implemented) — `id (uuid), slug (unique), title, description, type (Workshop|Seminar|Meetup|Talk|Hackathon), startsAt (ISO), endsAt (ISO|null), venue, speaker (string|null), coverImageUrl (|null), registrationUrl (|null), status (draft|published), attendees (number|null, past), createdAt, updatedAt`. Public DTO drops `status` + timestamps. Upcoming/past derived from `startsAt`/`endsAt` vs now. _(Currently in-memory; schema → Supabase per Backlog.)_
 - **Member / Speaker** 🔶 — `id, name, role, bio?, avatar?, socials[], status, order`.
 - **Post (Blog)** 🔶 — `id, title, slug, excerpt, body, coverImage?, author, publishedAt, status`.
 - **Testimonial** 🔶 — `id, name, role, content, avatar?, status, order`.
@@ -236,12 +266,13 @@ _Source-of-truth models live in the DB; map to public DTOs before serving. All �
 
 ## Error Contract
 
-🔶 _Proposed shape (lock it early so both the admin UI and the website handle errors consistently):_
+✅ _Implemented in `src/lib/api` (`errors.ts`, `responses.ts`, `route-handler.ts`). Every route is wrapped by `handle()`, so the contract holds everywhere:_
 - **Error response shape:** `{ error: { code, message, details? }, requestId }`.
-- **HTTP status convention:** `400` validation, `401/403` auth, `404` not-found, `409` conflict, `429` rate-limited, `500` unexpected.
-- **Public surface:** never leak stack traces or internal details; generic messages + `requestId`.
-- **Admin UI handling:** toast for transient errors, inline for validation, boundary for unexpected.
-- **Correlation:** include `requestId` in every response and log line.
+- **Error codes → status:** `VALIDATION_ERROR` 400 · `UNAUTHORIZED` 401 · `FORBIDDEN` 403 · `NOT_FOUND` 404 · `CONFLICT` 409 · `INTERNAL_ERROR` 500. (`429` rate-limit reserved for later.)
+- **Validation:** zod errors are flattened into `details.fieldErrors`.
+- **Public surface:** never leaks stack traces; unexpected errors return a generic message and are logged server-side with the request id.
+- **Admin UI handling:** 🔶 toast for transient, inline for validation, boundary for unexpected (UI not built).
+- **Correlation:** `x-request-id` header on every response (success + error) and in the error body; reuses an inbound `x-request-id` if present.
 
 ---
 
@@ -249,10 +280,14 @@ _Source-of-truth models live in the DB; map to public DTOs before serving. All �
 
 _What was decided, alternatives, why. Tag: [FE] / [BE] / [CONTRACT] / [INFRA] / [BOTH]._
 
-- **[BOTH] Single Next.js app owns admin UI + API + DB access** 🔶 — simplest to ship for an early-stage community tool; revisit a standalone backend only if the API outgrows it. (Signal: the committed `.gitignore` is Next.js-shaped.)
-- **[BE] Supabase as the data platform ✅** — managed Postgres + Storage (and likely Auth) in one. Chosen over self-managed Postgres for speed of setup and batteries-included Auth/Storage. (Auth approach not yet finalised.)
+- **[BOTH] Single Next.js app owns admin UI + API + DB access ✅** — scaffolded (Next 16). Simplest to ship for an early-stage community tool; revisit a standalone backend only if the API outgrows it.
+- **[BE] Supabase as the data platform ✅** — managed Postgres + Storage (and likely Auth) in one. Chosen over self-managed Postgres for speed of setup and batteries-included Auth/Storage. (Auth approach not yet finalised; not wired yet.)
 - **[CONTRACT] Two separate API surfaces (`public` read-only vs `admin` read/write) ✅** — keeps the website's lifeline stable and small while admin features evolve freely.
 - **[CONTRACT] Everything is editable — full CMS model ✅** — the website carries no hard-coded content; this app owns global config, theme/background, per-section copy, nav, SEO, and every collection. The data model and public API are designed around that (singletons for config/theme/copy + collections for the rest).
+- **[CONTRACT] API versioning under `/api/v1` ✅** — community-standard prefix; additive changes stay in v1, breaking changes go to `/api/v2`.
+- **[BE] Layered architecture: route handler → service → repository ✅** — thin routes (validate + delegate), domain logic in services, storage behind an `EventsRepository` interface. Makes the in-memory → Supabase swap a one-file change in the factory.
+- **[BE] Events in-memory + admin auth via static bearer token ✅ (TEMPORARY)** — unblocks the API before Supabase and real auth land. Both tracked in **Backlog**.
+- **[BE] API docs: OpenAPI generated from zod, rendered by vanilla Swagger UI ✅** — `@asteasolutions/zod-to-openapi` (pinned 7.3.4 for zod 3) builds the spec from the same schemas used for validation (one source of truth). Swagger UI is loaded as the prebuilt `swagger-ui-dist` bundle from a CDN rather than `swagger-ui-react`, which has documented React 19 / Turbopack issues on this stack. Spec at `/api/v1/openapi.json`, UI at `/api-docs`.
 - _More added as the stack is approved._
 
 ---
@@ -264,6 +299,8 @@ _Never commit real values. Mark which surface consumes each._
 ### Backend / server
 | Variable | Purpose | Required | Default |
 | -------- | ------- | -------- | ------- |
+| `ADMIN_API_TOKEN` ✅ | Static bearer token guarding `/api/v1/admin/*` (**TEMPORARY** — see Backlog) | yes (for admin) | — |
+| `API_DOCS_ENABLED` ✅ | Set `false` to hide Swagger UI (`/api-docs`) + the spec (`/api/v1/openapi.json`) | no | enabled |
 | `NEXT_PUBLIC_SUPABASE_URL` 🔶 | Supabase project URL | yes | — |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` 🔶 | Supabase anon/public key (RLS-gated client access) | yes | — |
 | `SUPABASE_SERVICE_ROLE_KEY` 🔶 | Server-only privileged key for admin writes — **never** expose to a browser | yes | — |
@@ -301,16 +338,20 @@ _Never commit real values. Mark which surface consumes each._
 
 ## Local Development
 
-🔶 _To be written once scaffolded. Expected shape:_
+✅ _Runnable now (in-memory store; no Supabase needed yet):_
 ```bash
-pnpm install
-# set up .env (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY,
-#              SUPABASE_SERVICE_ROLE_KEY, PUBLIC_CORS_ORIGINS, …)
-supabase start         # local Supabase (DB/Auth/Storage) — or use a hosted project
-supabase db push       # apply migrations / schema
-pnpm dev               # admin UI + API (port 3001, distinct from the website's 3000)
+corepack pnpm install
+cp .env.example .env.local      # set ADMIN_API_TOKEN to any dev value
+corepack pnpm dev               # → http://localhost:3001  (admin on 3001; website on 3000)
+
+# smoke test:
+curl http://localhost:3001/api/v1/public/ping
+curl -H "Authorization: Bearer $ADMIN_API_TOKEN" http://localhost:3001/api/v1/admin/events
 ```
-- The community website points `NEXT_PUBLIC_API_BASE_URL` at this app's public API base. Agree and document the dev port/URL so both repos line up.
+- pnpm runs via **corepack** (no global pnpm needed). `pnpm-workspace.yaml` acknowledges `sharp`/`unrs-resolver` as unbuilt (they ship prebuilt binaries) so pnpm commands exit cleanly.
+- The community website points `NEXT_PUBLIC_API_BASE_URL` at `http://localhost:3001/api/v1/public`.
+
+🔶 _Later (when Supabase lands): add the Supabase env vars above, then `supabase start` / `supabase db push`._
 
 ---
 
@@ -326,15 +367,28 @@ pnpm dev               # admin UI + API (port 3001, distinct from the website's 
 
 ---
 
+## Backlog (Temporary Decisions to Revisit)
+
+_Choices we made deliberately to move fast, that **must** be revisited. Each is a temporary stand-in, not the final design. Remove an item (move it to the Changelog) once it's properly resolved._
+
+- [ ] **[BE][AUTH] Replace the static `ADMIN_API_TOKEN` bearer auth** (`src/lib/auth.ts`) with the real auth mechanism (likely **Supabase Auth**: sessions/roles, RLS). The token is a single shared secret with no users, roles, rotation, or revocation. _Revisit when auth is finalised._
+- [ ] **[BE][DATA] Replace the in-memory `EventsRepository`** (`events.repository.memory.ts`) with a **Supabase** implementation — `events` table + migration + RLS, then switch `events.repository.factory.ts`. In-memory data is process-local and resets on restart. _Revisit when Supabase is wired._
+- [ ] **[BE][SECURITY] Public API hardening** — CORS allow-list (`PUBLIC_CORS_ORIGINS`) and rate limiting are not implemented yet on the public surface.
+- [ ] **[INFRA] Test framework** — no automated tests yet. Add Vitest + service/route/contract tests (the events service and slug logic are the first candidates).
+- [ ] **[BE][SECURITY] API docs hardening** — `/api-docs` + `/api/v1/openapi.json` are public (no secrets exposed, only endpoint shapes); decide whether to disable (`API_DOCS_ENABLED=false`) or protect them in production. Swagger UI assets load from the jsDelivr CDN; vendor `swagger-ui-dist` into `public/` if offline/self-hosted docs are required.
+
+---
+
 ## Technical Debt
 
-- [ ] **[INFRA]** Repo is unscaffolded — stack/DB/auth all pending Bootstrap approval.
+- [ ] **[BE]** Events list filtering/sorting/pagination is done in memory (`events.repository.memory.ts`); push it into SQL when the Supabase repo lands.
+- [ ] **[DOCS]** `AGENTS.md` (from `create-next-app`) overlaps with `CLAUDE.md` — consolidate to one source of truth.
 
 ---
 
 ## Known Bugs
 
-- [ ] _None yet (no code)._
+- [ ] _None known._
 
 ---
 
@@ -354,3 +408,5 @@ _One row per session. Scope tags: `[FE]` admin UI · `[BE]` backend · `[CONTRAC
 | ---- | ----- | ------ |
 | 2026-06-21 | [DOCS] | Authored initial CLAUDE.md + ARCHITECTURE.md for the greenfield admin dashboard; documented purpose, proposed Next.js+Postgres fullstack stack, dual public/admin API surfaces, data models, and the public API contract consumed by the community website. All stack choices marked proposed pending Bootstrap approval. |
 | 2026-06-21 | [DOCS] | Locked decisions: **Supabase** (Postgres + Storage, likely Auth) as the data platform; REST+JSON with public/admin split; full **CMS model** (everything on the website editable here). Expanded data models (SiteConfig/ThemeConfig/SectionBlock/nav/media + all collections), public API endpoints, env vars (Supabase keys), and local-dev/deploy notes. Auth approach still open. |
+| 2026-06-21 | [BE][CONTRACT] | Scaffolded Next.js app and built the API foundation: versioned `/api/v1`, error/response envelope with `x-request-id`, zod validation, `requireAdmin` static-token auth. Added dummy `public/ping` + `admin/ping`, and the full **Events** resource (public read `GET /events`, `/events/:slug`; admin `GET`/`POST`/`GET :id`/`PATCH`/`DELETE`) on a layered route→service→repository stack with an in-memory store. Added `zod`, `ADMIN_API_TOKEN`, and a **Backlog** section. Verified all endpoints end-to-end. |
+| 2026-06-21 | [BE][DOCS] | Added **OpenAPI/Swagger docs**: refactored the `Event` model to a zod schema (single source of truth → type + docs), generated an OpenAPI 3.0 spec from the zod schemas via `@asteasolutions/zod-to-openapi` (`src/lib/openapi/*`), served at `/api/v1/openapi.json` and rendered with vanilla Swagger UI at `/api-docs`. Added `API_DOCS_ENABLED`. Resolved the OpenAPI Backlog item; verified the spec (9 ops, secured admin, all schemas) and the docs page. |
