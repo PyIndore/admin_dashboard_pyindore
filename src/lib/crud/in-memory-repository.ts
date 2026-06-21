@@ -6,11 +6,12 @@
  * → ARCHITECTURE.md "Backlog": swap for Supabase-backed repositories.
  */
 
+import type { Repository } from "./repository";
 import type { Identifiable, ListOptions, ListResult } from "./types";
 
 const clone = <T>(value: T): T => structuredClone(value);
 
-export class InMemoryRepository<T extends Identifiable> {
+export class InMemoryRepository<T extends Identifiable> implements Repository<T> {
   protected readonly items = new Map<string, T>();
 
   constructor(seed: T[] = []) {

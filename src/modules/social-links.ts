@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type OpenApiContext, registerCrudOpenApi } from "@/lib/crud/crud-openapi";
 import { makeCrudRoutes } from "@/lib/crud/crud-routes";
-import { InMemoryRepository } from "@/lib/crud/in-memory-repository";
+import { makeRepository } from "@/lib/crud/make-repository";
 import {
   adminListQuerySchema,
   buildSeed,
@@ -21,8 +21,9 @@ const fields = {
 const { modelSchema, createSchema, updateSchema, publicDtoSchema } = collectionSchemas(fields);
 export type SocialLink = z.infer<typeof modelSchema>;
 
-const repo = new InMemoryRepository<SocialLink>(
-  buildSeed<SocialLink>([
+const repo = makeRepository<SocialLink>({
+  resource: "social-links",
+  seed: buildSeed<SocialLink>([
     { platform: "telegram", label: "Telegram", description: "Daily discussions", url: "https://t.me/pyindore" },
     { platform: "whatsapp", label: "WhatsApp", description: "Community chat", url: "https://chat.whatsapp.com/CHZQsawCv9YGjYw2MFtcRu" },
     { platform: "linkedin", label: "LinkedIn", description: "Professional network", url: "https://www.linkedin.com/company/pyindore" },
@@ -31,7 +32,7 @@ const repo = new InMemoryRepository<SocialLink>(
     { platform: "luma", label: "Luma", description: "Events", url: "https://lu.ma/pyindore" },
     { platform: "twitter", label: "Twitter", description: "Follow us", url: "https://twitter.com/pyindore" },
   ]),
-);
+});
 
 const service = makeCrudService(repo, toPublicDto<SocialLink>);
 

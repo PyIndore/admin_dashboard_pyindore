@@ -1,0 +1,129 @@
+/**
+ * Drizzle schema. JS keys match our camelCase models; DB columns are snake_case.
+ * Timestamps use `mode: "string"` so rows match the ISO-string models with no
+ * conversion. RLS is enabled per table in the generated migration (deny-by-
+ * default; our backend connects as `postgres`, which bypasses RLS).
+ */
+
+import { boolean, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
+
+/** Columns shared by every "ordered, publishable collection" table. */
+const collection = {
+  id: text("id").primaryKey(),
+  status: text("status").notNull().default("draft"),
+  order: integer("sort_order").notNull().default(0),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+};
+
+export const testimonials = pgTable("testimonials", {
+  ...collection,
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  avatarUrl: text("avatar_url"),
+});
+
+export const communityFeatures = pgTable("community_features", {
+  ...collection,
+  icon: text("icon").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+});
+
+export const faq = pgTable("faq", {
+  ...collection,
+  question: text("question").notNull(),
+  answer: text("answer").notNull(),
+});
+
+export const socialLinks = pgTable("social_links", {
+  ...collection,
+  platform: text("platform").notNull(),
+  label: text("label").notNull(),
+  description: text("description"),
+  url: text("url").notNull(),
+});
+
+export const inquiryTypes = pgTable("inquiry_types", {
+  ...collection,
+  value: text("value").notNull(),
+  label: text("label").notNull(),
+});
+
+export const sponsors = pgTable("sponsors", {
+  ...collection,
+  name: text("name").notNull(),
+  logoUrl: text("logo_url"),
+  url: text("url").notNull(),
+  tier: text("tier"),
+});
+
+export const members = pgTable("members", {
+  ...collection,
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  bio: text("bio"),
+  avatarUrl: text("avatar_url"),
+  socials: jsonb("socials").notNull().default([]),
+});
+
+export const posts = pgTable("posts", {
+  ...collection,
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  excerpt: text("excerpt").notNull(),
+  body: text("body").notNull(),
+  coverImageUrl: text("cover_image_url"),
+  author: text("author").notNull(),
+  publishedAt: ts("published_at"),
+});
+
+export const sections = pgTable("sections", {
+  ...collection,
+  page: text("page").notNull().default("home"),
+  key: text("key").notNull(),
+  eyebrow: text("eyebrow"),
+  heading: text("heading"),
+  subheading: text("subheading"),
+  body: text("body"),
+  ctas: jsonb("ctas").notNull().default([]),
+  items: jsonb("items").notNull().default([]),
+  data: jsonb("data").notNull().default({}),
+});
+
+export const events = pgTable("events", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  type: text("type").notNull(),
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at"),
+  venue: text("venue").notNull(),
+  speaker: text("speaker"),
+  coverImageUrl: text("cover_image_url"),
+  registrationUrl: text("registration_url"),
+  status: text("status").notNull().default("draft"),
+  attendees: integer("attendees"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const contactSubmissions = pgTable("contact_submissions", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  type: text("type").notNull(),
+  message: text("message").notNull(),
+  handled: boolean("handled").notNull().default(false),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/** Singleton config — a single row (id = 1) holding the whole SiteConfig object. */
+export const siteConfig = pgTable("site_config", {
+  id: integer("id").primaryKey().default(1),
+  value: jsonb("value").notNull(),
+});

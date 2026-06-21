@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type OpenApiContext, registerCrudOpenApi } from "@/lib/crud/crud-openapi";
 import { makeCrudRoutes } from "@/lib/crud/crud-routes";
-import { InMemoryRepository } from "@/lib/crud/in-memory-repository";
+import { makeRepository } from "@/lib/crud/make-repository";
 import {
   adminListQuerySchema,
   buildSeed,
@@ -21,8 +21,9 @@ const fields = {
 const { modelSchema, createSchema, updateSchema, publicDtoSchema } = collectionSchemas(fields);
 export type Testimonial = z.infer<typeof modelSchema>;
 
-const repo = new InMemoryRepository<Testimonial>(
-  buildSeed<Testimonial>([
+const repo = makeRepository<Testimonial>({
+  resource: "testimonials",
+  seed: buildSeed<Testimonial>([
     {
       name: "Aakash Verma",
       role: "Software Engineer",
@@ -36,7 +37,7 @@ const repo = new InMemoryRepository<Testimonial>(
       avatarUrl: null,
     },
   ]),
-);
+});
 
 const service = makeCrudService(repo, toPublicDto<Testimonial>);
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type OpenApiContext, registerCrudOpenApi } from "@/lib/crud/crud-openapi";
 import { makeCrudRoutes } from "@/lib/crud/crud-routes";
-import { InMemoryRepository } from "@/lib/crud/in-memory-repository";
+import { makeRepository } from "@/lib/crud/make-repository";
 import {
   adminListQuerySchema,
   buildSeed,
@@ -19,8 +19,9 @@ const fields = {
 const { modelSchema, createSchema, updateSchema, publicDtoSchema } = collectionSchemas(fields);
 export type Faq = z.infer<typeof modelSchema>;
 
-const repo = new InMemoryRepository<Faq>(
-  buildSeed<Faq>([
+const repo = makeRepository<Faq>({
+  resource: "faq",
+  seed: buildSeed<Faq>([
     {
       question: "How do I join PyIndore?",
       answer: "Join our Telegram group or follow us on social media to get started. Everyone from beginners to experts is welcome.",
@@ -34,7 +35,7 @@ const repo = new InMemoryRepository<Faq>(
       answer: "Absolutely. We welcome speakers of all experience levels — contact us with your topic idea and we'll help you prepare.",
     },
   ]),
-);
+});
 
 const service = makeCrudService(repo, toPublicDto<Faq>);
 

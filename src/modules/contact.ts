@@ -5,7 +5,7 @@ import { jsonCreated, jsonNoContent, jsonOk, type Paginated } from "@/lib/api/re
 import { parseJsonBody, parseQuery } from "@/lib/api/validate";
 import { requireAdmin } from "@/lib/auth";
 import type { OpenApiContext } from "@/lib/crud/crud-openapi";
-import { InMemoryRepository } from "@/lib/crud/in-memory-repository";
+import { makeRepository } from "@/lib/crud/make-repository";
 import { pagination } from "@/lib/crud/schema";
 
 const contactSubmissionSchema = z.object({
@@ -32,7 +32,7 @@ const updateSchema = z.object({ handled: z.boolean() }).strict();
 const listQuerySchema = z.object({ ...pagination, handled: z.enum(["true", "false"]).optional() });
 const okSchema = z.object({ ok: z.literal(true) });
 
-const repo = new InMemoryRepository<ContactSubmission>([]);
+const repo = makeRepository<ContactSubmission>({ resource: "contact-submissions", seed: [] });
 
 interface IdCtx {
   params: Promise<{ id: string }>;

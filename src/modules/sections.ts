@@ -3,7 +3,7 @@ import type { OpenApiContext } from "@/lib/crud/crud-openapi";
 import { makeCrudRoutes } from "@/lib/crud/crud-routes";
 import { handle } from "@/lib/api/route-handler";
 import { jsonOk } from "@/lib/api/responses";
-import { InMemoryRepository } from "@/lib/crud/in-memory-repository";
+import { makeRepository } from "@/lib/crud/make-repository";
 import {
   adminListQuerySchema,
   buildSeed,
@@ -30,8 +30,9 @@ const fields = {
 const { modelSchema, createSchema, updateSchema, publicDtoSchema } = collectionSchemas(fields);
 export type Section = z.infer<typeof modelSchema>;
 
-const repo = new InMemoryRepository<Section>(
-  buildSeed<Section>([
+const repo = makeRepository<Section>({
+  resource: "sections",
+  seed: buildSeed<Section>([
     {
       page: "home",
       key: "hero",
@@ -66,7 +67,7 @@ const repo = new InMemoryRepository<Section>(
     { page: "home", key: "community-intro", eyebrow: "Community", heading: "Be part of something bigger", subheading: null, body: null, ctas: [], items: [], data: {} },
     { page: "home", key: "contact-intro", eyebrow: "Contact", heading: "Get in touch", subheading: null, body: null, ctas: [], items: [], data: {} },
   ]),
-);
+});
 
 const service = makeCrudService(repo, toPublicDto<Section>);
 

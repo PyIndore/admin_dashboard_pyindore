@@ -11,7 +11,7 @@
 import { conflict, notFound } from "@/lib/api/errors";
 import type { Paginated } from "@/lib/api/responses";
 import { resolveUniqueSlug, slugify } from "@/lib/slug";
-import type { InMemoryRepository } from "./in-memory-repository";
+import type { Repository } from "./repository";
 import type { Identifiable } from "./types";
 
 export type Status = "draft" | "published";
@@ -47,7 +47,7 @@ const slugOf = (entity: object): string | undefined => (entity as { slug?: strin
 
 export class CrudService<T extends CrudEntity, P> {
   constructor(
-    private readonly repo: InMemoryRepository<T>,
+    private readonly repo: Repository<T>,
     private readonly toPublicDto: (entity: T) => P,
     private readonly options: CrudServiceOptions<T> = {},
   ) {}

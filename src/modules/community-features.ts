@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type OpenApiContext, registerCrudOpenApi } from "@/lib/crud/crud-openapi";
 import { makeCrudRoutes } from "@/lib/crud/crud-routes";
-import { InMemoryRepository } from "@/lib/crud/in-memory-repository";
+import { makeRepository } from "@/lib/crud/make-repository";
 import {
   adminListQuerySchema,
   buildSeed,
@@ -20,8 +20,9 @@ const fields = {
 const { modelSchema, createSchema, updateSchema, publicDtoSchema } = collectionSchemas(fields);
 export type CommunityFeature = z.infer<typeof modelSchema>;
 
-const repo = new InMemoryRepository<CommunityFeature>(
-  buildSeed<CommunityFeature>([
+const repo = makeRepository<CommunityFeature>({
+  resource: "community-features",
+  seed: buildSeed<CommunityFeature>([
     { icon: "💬", title: "Active Discussions", description: "Daily discussions, Q&A, and knowledge sharing in our online community." },
     { icon: "🤝", title: "Mentorship", description: "Connect with experienced developers who guide you on your Python journey." },
     { icon: "🚀", title: "Project Collaboration", description: "Find teammates for your projects or contribute to community initiatives." },
@@ -29,7 +30,7 @@ const repo = new InMemoryRepository<CommunityFeature>(
     { icon: "🎯", title: "Career Opportunities", description: "Job openings, internships, and freelance work in the Python ecosystem." },
     { icon: "🏆", title: "Recognition", description: "Celebrate achievements and get recognised for your contributions." },
   ]),
-);
+});
 
 const service = makeCrudService(repo, toPublicDto<CommunityFeature>);
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type OpenApiContext, registerCrudOpenApi } from "@/lib/crud/crud-openapi";
 import { makeCrudRoutes } from "@/lib/crud/crud-routes";
-import { InMemoryRepository } from "@/lib/crud/in-memory-repository";
+import { makeRepository } from "@/lib/crud/make-repository";
 import {
   adminListQuerySchema,
   buildSeed,
@@ -23,8 +23,9 @@ const fields = {
 const { modelSchema, createSchema, updateSchema, publicDtoSchema } = sluggedCollectionSchemas(fields);
 export type Post = z.infer<typeof modelSchema>;
 
-const repo = new InMemoryRepository<Post>(
-  buildSeed<Post>([
+const repo = makeRepository<Post>({
+  resource: "posts",
+  seed: buildSeed<Post>([
     {
       slug: "welcome-to-pyindore",
       title: "Welcome to PyIndore",
@@ -35,7 +36,7 @@ const repo = new InMemoryRepository<Post>(
       publishedAt: "2026-01-15T10:00:00Z",
     },
   ]),
-);
+});
 
 const service = makeCrudService(repo, toPublicDto<Post>, { slugSource: (input) => input.title });
 

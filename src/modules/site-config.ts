@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { OpenApiContext } from "@/lib/crud/crud-openapi";
-import { InMemorySingleton, makeSingletonRoutes } from "@/lib/crud/singleton";
+import { makeSingleton, makeSingletonRoutes } from "@/lib/crud/singleton";
+import { siteConfig as siteConfigTable } from "@/db/schema";
 
 const link = z.object({ label: z.string(), url: z.string() });
 const navLink = z.object({
@@ -83,7 +84,7 @@ const seed: SiteConfig = {
   },
 };
 
-const singleton = new InMemorySingleton<SiteConfig>(seed);
+const singleton = makeSingleton<SiteConfig>({ table: siteConfigTable, seed });
 
 export const siteConfigRoutes = makeSingletonRoutes(singleton, siteConfigPatchSchema);
 

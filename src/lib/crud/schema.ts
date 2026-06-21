@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 import { CrudService, type CrudEntity, type CrudServiceOptions } from "./crud-service";
-import type { InMemoryRepository } from "./in-memory-repository";
+import type { Repository } from "./repository";
 
 export const STATUSES = ["draft", "published"] as const;
 const isoDateTime = z.string().datetime({ offset: true });
@@ -80,7 +80,7 @@ export function buildSeed<T extends CrudEntity>(
 
 /** Construct a typed CRUD service (infers entity + DTO types from the args). */
 export function makeCrudService<T extends CrudEntity, P>(
-  repo: InMemoryRepository<T>,
+  repo: Repository<T>,
   mapPublic: (entity: T) => P,
   options?: CrudServiceOptions<T>,
 ): CrudService<T, P> {

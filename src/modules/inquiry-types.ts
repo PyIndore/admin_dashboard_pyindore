@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type OpenApiContext, registerCrudOpenApi } from "@/lib/crud/crud-openapi";
 import { makeCrudRoutes } from "@/lib/crud/crud-routes";
-import { InMemoryRepository } from "@/lib/crud/in-memory-repository";
+import { makeRepository } from "@/lib/crud/make-repository";
 import {
   adminListQuerySchema,
   buildSeed,
@@ -19,14 +19,15 @@ const fields = {
 const { modelSchema, createSchema, updateSchema, publicDtoSchema } = collectionSchemas(fields);
 export type InquiryType = z.infer<typeof modelSchema>;
 
-const repo = new InMemoryRepository<InquiryType>(
-  buildSeed<InquiryType>([
+const repo = makeRepository<InquiryType>({
+  resource: "inquiry-types",
+  seed: buildSeed<InquiryType>([
     { value: "general", label: "General Inquiry" },
     { value: "speaker", label: "Become a Speaker" },
     { value: "partnership", label: "Partnership" },
     { value: "volunteer", label: "Volunteer" },
   ]),
-);
+});
 
 const service = makeCrudService(repo, toPublicDto<InquiryType>);
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type OpenApiContext, registerCrudOpenApi } from "@/lib/crud/crud-openapi";
 import { makeCrudRoutes } from "@/lib/crud/crud-routes";
-import { InMemoryRepository } from "@/lib/crud/in-memory-repository";
+import { makeRepository } from "@/lib/crud/make-repository";
 import {
   adminListQuerySchema,
   buildSeed,
@@ -21,7 +21,7 @@ const fields = {
 const { modelSchema, createSchema, updateSchema, publicDtoSchema } = collectionSchemas(fields);
 export type Sponsor = z.infer<typeof modelSchema>;
 
-const repo = new InMemoryRepository<Sponsor>(buildSeed<Sponsor>([]));
+const repo = makeRepository<Sponsor>({ resource: "sponsors", seed: buildSeed<Sponsor>([]) });
 
 const service = makeCrudService(repo, toPublicDto<Sponsor>);
 
