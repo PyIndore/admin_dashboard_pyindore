@@ -6,7 +6,7 @@
 >
 > Legend: ✅ = in place / decided · 🔶 = **proposed, pending owner approval** · ⛔ = explicitly out of scope.
 >
-> **Current state: early build.** The Next.js app is scaffolded and the first backend slice is implemented — a versioned API foundation (`/api/v1`), two dummy endpoints, and the full **Events** resource (public read + admin read/write) on an **in-memory** store with **static-token** admin auth. Supabase, real auth, and the admin UI are not built yet. Temporary decisions are tracked in the **Backlog** section.
+> **Current state: backend + admin UI built, on Supabase.** Next.js app with the full **public + admin REST API** (`/api/v1`) for every content type — events, posts, members, testimonials, community-features, faq, social-links, inquiry-types, sponsors, page sections, the SiteConfig singleton, and contact submissions — plus OpenAPI/Swagger docs (`/api-docs`). Persistence is **Supabase Postgres via Drizzle** (in-memory fallback when `DATABASE_URL` is unset). The **admin dashboard UI** is now built (themed to match the community site): token-login → session cookie, Server-Component/Server-Action CRUD over every resource, and an in-admin **live preview** of the public site. Still temporary: **real admin auth** (token → cookie for now; Supabase Auth later) and **media uploads** (Supabase Storage). Tracked in the **Backlog** section.
 
 ---
 
@@ -34,10 +34,12 @@ _Derived from the description; confirm during Bootstrap before scaffolding._
 
 ## Applications
 
-### Admin UI (frontend)
-- **Location:** 🔶 `./` (Next.js `app/` admin routes, e.g. `app/(admin)/…`) — confirm.
-- **Kind:** 🔶 Authenticated SSR/SPA admin dashboard (CRUD over community content).
-- **Purpose:** Organizer-facing screens to create/update/publish events, posts, members, testimonials, etc., and review contact submissions.
+### Admin UI (frontend) ✅ built
+- **Location:** `src/app/(dashboard)/*` (gated screens), `src/app/login/`, `src/app/preview/`; components in `src/components/*`, server logic in `src/lib/admin/*`.
+- **Kind:** Authenticated **Server-Component** dashboard. Reads via async Server Components, writes via **Server Actions**; no client data-fetching library and no bearer token in the browser. Forms are client components (`react-hook-form`): grouped fields with per-field help, **Markdown** editors (events/posts long-form) and **drag-and-drop image uploads**; the API stays the authoritative validator (its `fieldErrors` map back onto fields). Themed to match the community site ("liquid glass", Python brand, dark; PyIndore logo + favicon).
+- **Purpose:** Organizer-facing screens to create/update/publish every content type, manage Site Config & page Sections, and review contact submissions.
+- **Per-item live preview:** a "Preview" button on the **event**, **post** and **site-config** editors opens a new tab (`/preview/events/[id]`, `/preview/posts/[id]`, `/preview/site`) rendering that item in **community-faithful** detail pages; unsaved edits stream to the open tab live (cross-tab via `localStorage`).
+- **Decoupling:** self-contained — preview components are **copies** of `community_website`'s markup (no imports either way); faithful at copy-time (drift caveat). Both apps deploy independently. Uploaded media lives in Supabase Storage; fields store the URL.
 
 ### Backend (API)
 - **Location:** 🔶 `./` (Next.js route handlers under `app/api/…`, split into `public` and `admin` namespaces) — confirm; promote to a standalone service only if needed.
@@ -58,20 +60,25 @@ _All 🔶 until Bootstrap approval. The `.gitignore` signals an intended Next.js
 | Layer | Choice | Version | Notes |
 | ----- | ------ | ------- | ----- |
 | Language | TypeScript ✅ | 5.x | `strict` |
-| Framework | Next.js (App Router) ✅ | 16.2.9 | React 19; scaffolded |
-| Styling | Tailwind CSS ✅ | 4.x | admin UI screens not built yet |
-| Data layer | Server components + a typed fetch/query layer 🔶 | — | for the admin UI (not built) |
+| Framework | Next.js (App Router) ✅ | 16.2.9 | React 19; admin UI built |
+| Styling | Tailwind CSS ✅ | 4.x | CSS-first `@theme` in `globals.css`; theme ported from the community site |
+| Data layer | **Server Components + Server Actions** ✅ | — | reads in async RSC, writes via actions; no client fetch lib |
+| Forms | **react-hook-form** ✅ | 7.x | config-driven generic form (grouped fields, help text); API is the authoritative validator |
+| Markdown | **react-markdown** + remark-gfm ✅ | 10.x · 4.x | event/post long-form field + preview render |
+| Media uploads | **@supabase/supabase-js** ✅ | 2.x | drag-and-drop → Supabase Storage `media` bucket via a Server Action (service key) |
+| Auth (UI) | **token → signed session cookie** ✅ | — | reuse `ADMIN_API_TOKEN`; HMAC cookie; `proxy.ts` gate (Supabase Auth later) |
+| Icons / motion | react-icons · framer-motion ✅ | 5.x · 12.x | sidebar icons; preview |
 
 ### Backend
 | Layer | Choice | Version | Notes |
 | ----- | ------ | ------- | ----- |
 | Runtime | Node.js (Next.js route handlers) ✅ | — | handlers under `src/app/api/v1/*` |
 | API style | REST + JSON ✅ | — | versioned `/api/v1`; `public` (read) + `admin` (read/write) |
-| Database | **Supabase** (managed Postgres) ✅ decided | — | not wired yet — in-memory store in use (see Backlog) |
-| Data access | Repository interface; **in-memory now → supabase-js later** ✅ | — | swap in `events.repository.factory.ts` |
+| Database | **Supabase** (managed Postgres) ✅ **wired** | — | connected via the Session pooler (IPv4); see Env Vars |
+| Data access | **Drizzle ORM** + `postgres-js` ✅ | drizzle-orm 0.45 · postgres 3.4 | repository swap behind `Repository`/`makeRepository`; in-memory fallback when `DATABASE_URL` is unset |
 | Auth | **Supabase Auth** (likely) 🔶 — **not finalised**; static bearer token in use now | — | admin-only; public API stays unauthenticated/read-key |
 | Validation | zod ✅ | 3.25.76 | request body + query validation at the boundary |
-| File/media storage | **Supabase Storage** ✅ decided | — | not wired yet |
+| File/media storage | **Supabase Storage** ✅ **wired** | — | public `media` bucket; admin UI uploads via Server Action (service key); fields store the public URL |
 
 ### Shared / Tooling
 | Layer | Choice | Version | Notes |
@@ -90,12 +97,20 @@ _Empty — nothing installed yet. Populate as packages are added; keep in sync w
 | ------- | ------- | ----- |
 | next, react, react-dom | App framework + UI runtime | scaffold |
 | tailwindcss, @tailwindcss/postcss | Styling | scaffold |
+| react-hook-form | Client form state for the generic resource/site-config forms | admin UI |
+| @hookform/resolvers | (installed; validation is delegated to the API) | admin UI |
+| react-icons | Sidebar / nav icons (Feather set) + preview footer brand icons | admin UI |
+| framer-motion | Preview/motion (available to preview components) | admin UI |
+| react-markdown + remark-gfm | Render Markdown in the event/post field preview + detail pages | admin v2 |
+| @supabase/supabase-js | Server-side media uploads to Supabase Storage (`media` bucket) | admin v2 |
 
 ### Backend
 | Package | Purpose | Added |
 | ------- | ------- | ----- |
 | zod | Request body + query validation at API boundaries | events API |
 | @asteasolutions/zod-to-openapi (7.3.4, pinned for zod 3) | Generate the OpenAPI spec from zod schemas | API docs |
+| drizzle-orm + postgres | Typed schema/queries + Postgres driver (Supabase) | DB |
+| drizzle-kit (dev) | Generate migrations from the schema | DB |
 
 ---
 
@@ -109,10 +124,22 @@ admin_dashboard_pyindore/
 ├── .env.example                       # documents ADMIN_API_TOKEN (committed)
 ├── next.config.ts · tsconfig.json · eslint.config.mjs · postcss.config.mjs
 ├── pnpm-workspace.yaml · pnpm-lock.yaml
-├── public/
+├── drizzle.config.ts                  # Drizzle Kit config
+├── drizzle/                           # generated SQL migrations (+ RLS)
+├── scripts/                           # db-check · migrate · db-tables · db-counts · storage-setup (.mjs)
+├── public/logo.png                    # PyIndore logo (from community_website)
 └── src/
+    ├── proxy.ts                  # admin-UI gate (Next 16 'proxy', was 'middleware'); excludes /api,/login,…
     ├── app/
-    │   ├── layout.tsx · page.tsx · globals.css   # default scaffold (admin UI TBD)
+    │   ├── layout.tsx · globals.css · icon.png   # dark theme, fonts, @theme + glass + .md + .preview-bg; favicon
+    │   ├── login/page.tsx                        # token login (useActionState → login action)
+    │   ├── (dashboard)/                          # gated group (requireSession + sidebar/topbar + ToastProvider)
+    │   │   ├── layout.tsx · page.tsx             # shell + Overview (counts + recent contact)
+    │   │   ├── [resource]/                       # generic list/new/[id]/edit — 9 collections + sections
+    │   │   ├── site/page.tsx                     # SiteConfig editor (form + new-tab preview)
+    │   │   └── contact/page.tsx                  # contact submissions inbox
+    │   ├── preview/                              # session-gated, full-bleed (.preview-bg); layout + back link
+    │   │   ├── events/[id]/page.tsx · posts/[id]/page.tsx · site/page.tsx   # per-item community-faithful previews
     │   ├── api-docs/route.ts                     # Swagger UI (vanilla, via CDN)
     │   └── api/v1/
     │       ├── openapi.json/route.ts             # generated OpenAPI 3.0 spec
@@ -121,13 +148,24 @@ admin_dashboard_pyindore/
     │       │                                     #   social-links · inquiry-types · sponsors ·
     │       │                                     #   members · contact   (thin re-export route files)
     │       └── admin/                            # same resources (CRUD) · sections · contact-submissions
+    ├── components/
+    │   ├── ui.tsx · toast.tsx                    # themed primitives + toast provider
+    │   ├── admin/                                # sidebar · resource-list · resource-form · row-actions ·
+    │   │                                         #   contact-row · site-config-form · markdown-editor · image-upload
+    │   └── preview/                              # types.ts · live.tsx (cross-tab live wrappers) ·
+    │   │                                         #   community/ (chrome · event-detail · post-detail — copied markup)
     ├── lib/
     │   ├── api/                  # errors, responses, route-handler, validate
-    │   ├── crud/                 # generic foundation: in-memory-repository · crud-service ·
+    │   ├── crud/                 # foundation: repository (interface) · in-memory-repository ·
+    │   │                         #   drizzle-repository · make-repository · crud-service ·
     │   │                         #   crud-routes · crud-openapi · singleton · schema (helpers)
     │   ├── openapi/              # registry · schemas · paths · document · resources · enabled
+    │   ├── admin/                # UI server logic: api.ts (server→own API client) · session.ts ·
+    │   │                         #   auth.ts · actions.ts · upload.ts (Storage) · constants.ts ·
+    │   │                         #   resources.ts (config + transforms) · preview-channel.ts · nav.ts
     │   ├── auth.ts               # requireAdmin() — static bearer token (TEMP)
     │   └── slug.ts               # slugify() · resolveUniqueSlug()
+    ├── db/                       # schema.ts (Drizzle, 12 tables) · client.ts (lazy connection)
     └── modules/
         ├── events/              # bespoke module (own repo/service/routes/openapi)
         ├── testimonials.ts · community-features.ts · faq.ts · social-links.ts ·
@@ -229,7 +267,7 @@ Media uploads (image fields currently take URLs) are deferred — they need Supa
 
 ## Data Models
 
-_All implemented (✅) as zod schemas (the single source of truth for types + OpenAPI). Collections share `id`, `status (draft|published)`, `order`, `createdAt`, `updatedAt`; public DTOs drop `status` + timestamps. Currently in-memory; schemas → Supabase per Backlog._
+_All implemented (✅) as zod schemas (the single source of truth for types + OpenAPI). Collections share `id`, `status (draft|published)`, `order`, `createdAt`, `updatedAt`; public DTOs drop `status` + timestamps. **Persisted in Supabase Postgres via Drizzle** (`src/db/schema.ts`); the zod model and the DB row share the same shape (camelCase keys, ISO-string timestamps, jsonb for nested fields), so no mapper is needed._
 
 **Global / site config (the "everything editable" backbone):**
 - **SiteConfig** ✅ — singleton (nested, not a collection): `{ brand{name,logoUrl,faviconUrl,tagline}, theme{colors(record),background,fonts{heading,body}}, seo{titleDefault,descriptionDefault,ogImage}, contact{email,location}, header{ctaLabel,ctaHref}, nav[{label,href,location,order}], footer{blurb,resourceLinks[],newsletterCopy,copyright,legalLinks[],madeWithText} }`. **ThemeConfig is `theme` nested here** (not a separate endpoint). PATCH replaces top-level sections.
@@ -266,11 +304,16 @@ _All implemented (✅) as zod schemas (the single source of truth for types + Op
 
 ## Auth Flow
 
-🔶 **Not finalised** ("we'll decide exactly how"). Likely direction given the stack:
-- **Admin auth:** **Supabase Auth** (likely) — Supabase-managed sessions; admin routes + admin API gated; app-side `role` for authorization (RLS on Supabase tables where it fits).
-- **Public API:** no end-user auth; optional read-key; protected by CORS allow-list + rate limiting rather than user identity.
-- **Logout semantics / token lifetime / refresh:** TBD with the chosen approach.
-- **Protected route convention:** middleware guards `(admin)` routes and `/api/admin/*`; public surface is open/read-keyed.
+**Admin UI (✅ built, TEMPORARY):** the login credential is the existing **`ADMIN_API_TOKEN`** (same secret as the protected API / Swagger).
+- **Login:** `/login` posts the token to the `login` Server Action → constant-time compare to `ADMIN_API_TOKEN` → on success, set a **signed httpOnly session cookie** (`admin_session = <expiresAtMs>.<HMAC>`, HMAC key = `ADMIN_SESSION_SECRET` or `ADMIN_API_TOKEN`; 7-day expiry; `secure` in prod, `sameSite=lax`). The raw token is **never** stored in the cookie or sent to the browser.
+- **Gate:** `src/proxy.ts` (Next 16's renamed `middleware`) redirects to `/login` when the cookie is **absent**; the **authoritative** HMAC+expiry check is `requireSession()`, run server-side in the dashboard layout and `/preview`. Matcher **excludes** `/api/*`, `/api-docs`, `/api-tester.html`, `/login`, `/_next`, and static files.
+- **Data access:** Server Components/Actions call this app's **own `/api/v1/admin/*`** over HTTP with the bearer token read from server env (`src/lib/admin/api.ts`) — so the UI reuses the validated API and the token never reaches the client. **Logout** clears the cookie.
+
+**Backend admin API:** `requireAdmin` (Bearer `ADMIN_API_TOKEN`) on `/api/v1/admin/*` — unchanged.
+
+**Public API:** no end-user auth; optional read-key; protected by CORS allow-list + rate limiting (Backlog) rather than user identity.
+
+🔶 **Backlog:** replace the token→cookie login with **Supabase Auth** (email/password, sessions/roles, RLS).
 
 ---
 
@@ -281,7 +324,7 @@ _All implemented (✅) as zod schemas (the single source of truth for types + Op
 - **Error codes → status:** `VALIDATION_ERROR` 400 · `UNAUTHORIZED` 401 · `FORBIDDEN` 403 · `NOT_FOUND` 404 · `CONFLICT` 409 · `INTERNAL_ERROR` 500. (`429` rate-limit reserved for later.)
 - **Validation:** zod errors are flattened into `details.fieldErrors`.
 - **Public surface:** never leaks stack traces; unexpected errors return a generic message and are logged server-side with the request id.
-- **Admin UI handling:** 🔶 toast for transient, inline for validation, boundary for unexpected (UI not built).
+- **Admin UI handling:** ✅ **toasts** for transient success/failure (`components/toast.tsx`); **inline field errors** — the API's `details.fieldErrors` are mapped back onto the matching form fields; redirect-to-`/login` for auth failures.
 - **Correlation:** `x-request-id` header on every response (success + error) and in the error body; reuses an inbound `x-request-id` if present.
 
 ---
@@ -296,9 +339,19 @@ _What was decided, alternatives, why. Tag: [FE] / [BE] / [CONTRACT] / [INFRA] / 
 - **[CONTRACT] Everything is editable — full CMS model ✅** — the website carries no hard-coded content; this app owns global config, theme/background, per-section copy, nav, SEO, and every collection. The data model and public API are designed around that (singletons for config/theme/copy + collections for the rest).
 - **[CONTRACT] API versioning under `/api/v1` ✅** — community-standard prefix; additive changes stay in v1, breaking changes go to `/api/v2`.
 - **[BE] Layered architecture: route handler → service → repository ✅** — thin routes (validate + delegate), domain logic in services, storage behind an `EventsRepository` interface. Makes the in-memory → Supabase swap a one-file change in the factory.
-- **[BE] Events in-memory + admin auth via static bearer token ✅ (TEMPORARY)** — unblocks the API before Supabase and real auth land. Both tracked in **Backlog**.
+- **[BE] Admin auth via static bearer token ✅ (TEMPORARY)** — unblocks the admin API before real auth lands (Backlog). _(Storage is now Supabase — see below.)_
 - **[BE] API docs: OpenAPI generated from zod, rendered by vanilla Swagger UI ✅** — `@asteasolutions/zod-to-openapi` (pinned 7.3.4 for zod 3) builds the spec from the same schemas used for validation (one source of truth). Swagger UI is loaded as the prebuilt `swagger-ui-dist` bundle from a CDN rather than `swagger-ui-react`, which has documented React 19 / Turbopack issues on this stack. Spec at `/api/v1/openapi.json`, UI at `/api-docs`.
-- **[BE] Generic CRUD foundation for collection resources ✅** — `src/lib/crud/` (in-memory base repository, `CrudService`, route + OpenAPI factories, schema helpers). The ~8 near-identical collections (testimonials, posts, members, …) are each ~40 lines (their fields + seed + wiring); they all get publish-visibility, ordering, pagination, optional unique slug, full CRUD, and self-documenting OpenAPI for free. **Events was left on its own module** (untouched) — it can be retrofitted onto the base later (Backlog). Singletons (`SiteConfig`) and the contact write/review flow use sibling helpers.
+- **[BE] Generic CRUD foundation for collection resources ✅** — `src/lib/crud/` (base repository, `CrudService`, route + OpenAPI factories, schema helpers). The ~8 near-identical collections (testimonials, posts, members, …) are each ~40 lines (their fields + seed + wiring); they all get publish-visibility, ordering, pagination, optional unique slug, full CRUD, and self-documenting OpenAPI for free. **Events was left on its own module** (untouched) — it can be retrofitted onto the base later (Backlog). Singletons (`SiteConfig`) and the contact write/review flow use sibling helpers.
+- **[BE] Supabase wired via Drizzle, swapped behind the repository interface ✅** — every store (events, all collections, the `SiteConfig` singleton, contact) moved to Supabase Postgres by adding Drizzle implementations of the existing `Repository` / `EventsRepository` / `Singleton` interfaces and flipping the factories on `DATABASE_URL` (in-memory fallback otherwise). **Services, routes, validation, and docs were untouched.** Notable choices: connect via the IPv4 **Transaction pooler (6543)** at runtime (serverless/Vercel-safe, `prepare:false`) and the **Session pooler (5432)** for migrations, since new projects make the direct host IPv6-only; **app-generated text ids** (match the models); timestamps as ISO strings (`mode: "string"`) and jsonb for nested fields, so DB rows equal the models with no mapper; **RLS deny-by-default** on every table (our `postgres` connection bypasses RLS); empty tables **lazy-seed** on first read (seed content stays in one place).
+- **[FE] Admin UI = Server Components + Server Actions, no client data lib ✅** — reads happen in async RSC; writes are Server Actions that call the API and `revalidatePath`. Keeps the bearer token server-side and avoids shipping a query/cache library. The actions/components consume this app's **own `/api/v1/admin/*` over HTTP** (`src/lib/admin/api.ts`) rather than reaching into `modules/*` internals — zero changes to the API modules, and the UI is just another (server-side) consumer of the validated API, with its `fieldErrors` mapped back onto form fields.
+- **[FE] Token → signed session cookie for UI login ✅ (TEMPORARY)** — reuse `ADMIN_API_TOKEN` (the credential the owner already uses for Swagger) exchanged for an HMAC-signed httpOnly cookie; `proxy.ts` gates, `requireSession()` verifies. Chosen over a separate password to avoid a second secret before real auth lands (Supabase Auth — Backlog).
+- **[FE] Config-driven generic resource admin ✅** — one `ResourceConfig` per collection (`src/lib/admin/resources.ts`: columns, fields, transforms) drives generic List/Form/RowActions, served by **dynamic routes** `(dashboard)/[resource]/{,new,[id]/edit}` — all 9 collections **+ page sections** share three page files. Mirrors the backend's generic-CRUD philosophy. Specials kept bespoke: Site Config (nested singleton form) and Contact (read-only inbox).
+- **[FE] Theme ported, not shared ✅** — the community "liquid glass" theme is copied into the admin's `globals.css`/`@theme` (+ `.md` typography, `.preview-bg`). **No cross-imports** with `community_website`; both deploy independently.
+- **[FE] Per-item live preview = copied community markup, opened in a new tab ✅** — replaced the original full-site `/preview` + side-by-side panes. A "Preview" button on the **event / post / site-config** editors opens `/preview/{events,posts,site}/…` rendering **community-faithful** detail pages (`src/components/preview/community/*` — the community Header/Hero/Footer/cards copied + adapted to props, static). Since community v1 has no detail page, the event/post views are a **new design in the community theme** that seeds community v2. Unsaved edits stream to the open tab **live across tabs** via `localStorage` + `useSyncExternalStore` (`lib/admin/preview-channel.ts`). Faithful at copy-time — drift caveat. _Backlog: per-**section** preview; once community **v2** ships the detail pages, switch this preview to an **iframe** of the real site._
+- **[FE] Markdown for long-form content ✅** — `events.description` + `posts.body` are Markdown (`react-markdown` + `remark-gfm`); a Write/Preview textarea in the form, rendered (`.md` styles) in the detail previews. The DB still stores plain text — no schema change.
+- **[FE][BE] Drag-and-drop media uploads via Supabase Storage ✅** — image fields (covers, avatars, sponsor/brand logos, favicon) use a drag-drop uploader; a **Server Action** (`lib/admin/upload.ts`) uploads to the public `media` bucket with the **service key** (server-only, never in the browser) and returns the public URL stored in the field. No API/DB change; bucket created by `scripts/storage-setup.mjs`. Raised `serverActions.bodySizeLimit` to 8 MB.
+- **[FE] Admin branding = community PyIndore logo ✅** — `public/logo.png` + `src/app/icon.png` (favicon) copied from `community_website`; sidebar/login/preview use it.
+- **[FE] Next 16 `proxy` over deprecated `middleware` ✅** — the gate lives in `src/proxy.ts` (Next 16 renamed the convention; `middleware.ts` warns as deprecated).
 - _More added as the stack is approved._
 
 ---
@@ -310,12 +363,14 @@ _Never commit real values. Mark which surface consumes each._
 ### Backend / server
 | Variable | Purpose | Required | Default |
 | -------- | ------- | -------- | ------- |
-| `ADMIN_API_TOKEN` ✅ | Static bearer token guarding `/api/v1/admin/*` (**TEMPORARY** — see Backlog) | yes (for admin) | — |
+| `ADMIN_API_TOKEN` ✅ | Static bearer token guarding `/api/v1/admin/*` **and** the admin-UI login credential (token → session cookie) (**TEMPORARY** — see Backlog) | yes (for admin) | — |
+| `ADMIN_SESSION_SECRET` ✅ | HMAC key for the admin-UI session cookie. Falls back to `ADMIN_API_TOKEN` if unset; set a dedicated value in prod so rotating the API token doesn't invalidate live sessions | no | `ADMIN_API_TOKEN` |
 | `API_DOCS_ENABLED` ✅ | Set `false` to hide Swagger UI (`/api-docs`) + the spec (`/api/v1/openapi.json`) | no | enabled |
-| `NEXT_PUBLIC_SUPABASE_URL` 🔶 | Supabase project URL | yes | — |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` 🔶 | Supabase anon/public key (RLS-gated client access) | yes | — |
-| `SUPABASE_SERVICE_ROLE_KEY` 🔶 | Server-only privileged key for admin writes — **never** expose to a browser | yes | — |
-| `DATABASE_URL` 🔶 | Direct Postgres connection (only if using Drizzle/migrations outside Supabase tooling) | if used | — |
+| `DATABASE_URL` ✅ | Supabase Postgres used by Drizzle at runtime. **Transaction pooler (6543, IPv4)** — serverless/Vercel-safe (`prepare:false`). The direct `db.<ref>.supabase.co` host is IPv6-only and unreachable. URL-encode the password (`@` → `%40`). If unset, the API falls back to in-memory. | yes (else in-memory) | — |
+| `DIRECT_URL` ✅ | **Session pooler (5432, IPv4)** — used to run migrations (DDL) | for migrations | — |
+| `NEXT_PUBLIC_SUPABASE_URL` ✅ | Supabase project URL — used by the media-upload Server Action (and Auth later) | for uploads | — |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` 🔶 | Supabase publishable key (for Auth later) | when that lands | — |
+| `SUPABASE_SECRET_KEY` ✅ | Server-only **service-role** key powering admin media uploads to the `media` bucket — **never** expose to a browser. Without it, uploads return a clear "not configured" error. | for uploads | — |
 | `PUBLIC_CORS_ORIGINS` 🔶 | Allow-listed origins for the public API (the website) | yes | — |
 
 ### Admin UI (browser-exposed)
@@ -349,23 +404,26 @@ _Never commit real values. Mark which surface consumes each._
 
 ## Local Development
 
-✅ _Runnable now (in-memory store; no Supabase needed yet):_
+✅ _Runnable now:_
 ```bash
 corepack pnpm install
-cp .env.example .env.local      # set ADMIN_API_TOKEN to any dev value
-corepack pnpm dev               # → http://localhost:3001  (admin on 3001; website on 3000)
+cp .env.example .env.local       # set ADMIN_API_TOKEN; add DATABASE_URL/DIRECT_URL for Supabase
+node --env-file=.env.local scripts/migrate.mjs   # apply migrations to Supabase (first time)
+corepack pnpm dev                # → http://localhost:3001  (admin on 3001; website on 3000)
 
 # smoke test:
 curl http://localhost:3001/api/v1/public/ping
-curl http://localhost:3001/api/v1/public/site
 curl http://localhost:3001/api/v1/public/testimonials
 curl -H "Authorization: Bearer $ADMIN_API_TOKEN" http://localhost:3001/api/v1/admin/events
 # browse all endpoints: http://localhost:3001/api-docs
 ```
-- pnpm runs via **corepack** (no global pnpm needed). `pnpm-workspace.yaml` acknowledges `sharp`/`unrs-resolver` as unbuilt (they ship prebuilt binaries) so pnpm commands exit cleanly.
+- **Admin dashboard UI:** open `http://localhost:3001` → redirected to `/login` → enter the `ADMIN_API_TOKEN` value → manage all content; per-item preview opens from the event/post/site-config editors. (Optionally set `ADMIN_SESSION_SECRET` for a dedicated cookie key.)
+- **Media uploads:** set `SUPABASE_SECRET_KEY` (+ `NEXT_PUBLIC_SUPABASE_URL`), then `node --env-file=.env.local scripts/storage-setup.mjs` to create the public `media` bucket. Drag-and-drop image fields then upload there.
+- **Without `DATABASE_URL`** the API runs entirely on the in-memory store (no DB needed). With it set, it uses Supabase; **tables lazy-seed on first read**.
+- **Schema changes:** edit `src/db/schema.ts` → `corepack pnpm exec drizzle-kit generate` → append `ENABLE ROW LEVEL SECURITY` for any new table → `node --env-file=.env.local scripts/migrate.mjs`.
+- Helper scripts: `scripts/db-check.mjs` (connectivity), `db-tables.mjs` / `db-counts.mjs` (inspect).
+- pnpm runs via **corepack** (no global pnpm needed). `pnpm-workspace.yaml` acknowledges unbuilt native deps (`sharp`, `unrs-resolver`, `esbuild`) so pnpm commands exit cleanly.
 - The community website points `NEXT_PUBLIC_API_BASE_URL` at `http://localhost:3001/api/v1/public`.
-
-🔶 _Later (when Supabase lands): add the Supabase env vars above, then `supabase start` / `supabase db push`._
 
 ---
 
@@ -385,11 +443,15 @@ curl -H "Authorization: Bearer $ADMIN_API_TOKEN" http://localhost:3001/api/v1/ad
 
 _Choices we made deliberately to move fast, that **must** be revisited. Each is a temporary stand-in, not the final design. Remove an item (move it to the Changelog) once it's properly resolved._
 
-- [ ] **[BE][AUTH] Replace the static `ADMIN_API_TOKEN` bearer auth** (`src/lib/auth.ts`) with the real auth mechanism (likely **Supabase Auth**: sessions/roles, RLS). The token is a single shared secret with no users, roles, rotation, or revocation. _Revisit when auth is finalised._
-- [ ] **[BE][DATA] Replace the in-memory stores with Supabase** — the events repository **and** the generic `InMemoryRepository`/`InMemorySingleton` (every content collection, SiteConfig, sections, contact submissions). All data is process-local and resets on restart. Add tables + migrations + RLS and swap the repositories.
-- [ ] **[BE] Media uploads** — image fields (`logoUrl`, `coverImageUrl`, `avatarUrl`, theme/background) currently store URLs. Add Supabase Storage upload endpoints + a `MediaAsset` model.
+- [ ] **[BOTH][AUTH] Replace the static `ADMIN_API_TOKEN` auth** — both the backend bearer (`src/lib/auth.ts`) and the **admin-UI login** (token → session cookie in `src/lib/admin/{session,auth}.ts`) with real auth (**Supabase Auth**: email/password, sessions/roles, RLS). The token is a single shared secret with no users, roles, rotation, or revocation. _Revisit when auth is finalised._
+- [ ] **[FE][CONTRACT] Community website v2 + iframe preview** — build community `v2` to consume this public API and implement the **event/post detail pages** the admin preview prototypes, then switch the admin preview (`src/components/preview/community/*`) to an **iframe** of the real site. The copied components are the seed for v2 (and carry a drift risk until then).
+- [ ] **[FE] Per-section live preview** — events/posts/site-config have new-tab previews; add the same, one section at a time, for page **Sections**.
+- [ ] **[FE] Reordering & list ergonomics** — `order` is edited as a numeric field; add drag-and-drop reordering. Admin list pages fetch `pageSize=100` (no UI pagination yet); add pagination/search when lists grow.
+- [ ] **[BE] Lazy-seed → explicit seed for production** — empty tables seed on first read (a write during a GET). Fine for dev; for prod, move seeding to an explicit step/script.
+- [ ] **[BE] Auto-mailing contact submissions** — submissions are stored + admin-reviewed only; add an email notification (recipient + mailer) when one arrives. _(Deferred per owner.)_
+- [ ] **[BE] Media uploads — hardening** — uploads work (public `media` bucket via service key). Later: image optimisation/resizing, a `MediaAsset` model + library view, and per-object cleanup on delete.
 - [ ] **[BE] Retrofit Events onto the generic CRUD foundation** (`lib/crud`) for uniformity, and dedupe the slug logic (events has its own copy of the resolve/ensure helpers vs `lib/slug.resolveUniqueSlug`).
-- [ ] **[BE] Sections page-filtering & contact email** — `/pages/home` is hard-coded to page `home` (fine while there's one page); generalise when more pages exist. Contact submissions are stored + admin-reviewed only; **no email notification** yet.
+- [ ] **[BE] Sections page-filtering** — `/pages/home` is hard-coded to page `home` (fine while there's one page); generalise when more pages exist.
 - [ ] **[BE][SECURITY] Public API hardening** — CORS allow-list (`PUBLIC_CORS_ORIGINS`) and rate limiting are not implemented yet on the public surface (esp. `POST /contact`).
 - [ ] **[INFRA] Test framework** — no automated tests yet. Add Vitest + service/route/contract tests (the events service and slug logic are the first candidates).
 - [ ] **[BE][SECURITY] API docs hardening** — `/api-docs` + `/api/v1/openapi.json` are public (no secrets exposed, only endpoint shapes); decide whether to disable (`API_DOCS_ENABLED=false`) or protect them in production. Swagger UI assets load from the jsDelivr CDN; vendor `swagger-ui-dist` into `public/` if offline/self-hosted docs are required.
@@ -429,3 +491,6 @@ _One row per session. Scope tags: `[FE]` admin UI · `[BE]` backend · `[CONTRAC
 | 2026-06-21 | [BE][DOCS] | Added **OpenAPI/Swagger docs**: refactored the `Event` model to a zod schema (single source of truth → type + docs), generated an OpenAPI 3.0 spec from the zod schemas via `@asteasolutions/zod-to-openapi` (`src/lib/openapi/*`), served at `/api/v1/openapi.json` and rendered with vanilla Swagger UI at `/api-docs`. Added `API_DOCS_ENABLED`. Resolved the OpenAPI Backlog item; verified the spec (9 ops, secured admin, all schemas) and the docs page. |
 | 2026-06-21 | [BE] | Fixed Swagger UI "Try it out" `ERR_CONNECTION_REFUSED`: the spec's `servers` URL is now set to the request's own origin (any port / behind a proxy) instead of a hardcoded `localhost:3001`. Pinned the `dev`/`start` scripts to `--port 3001` to match the documented admin port. |
 | 2026-06-21 | [BE][CONTRACT] | Built the **rest of the content surface** on a new generic CRUD foundation (`src/lib/crud/*`): collections **testimonials, community-features, faq, social-links, inquiry-types, sponsors, members, posts** (slug-based), the **SiteConfig** singleton (theme nested), page **sections** (`/pages/home`), and **contact** (public POST + admin review). Each public + admin surface, seeded from the live site content, auto-documented in `/api-docs` (now 39 paths). Events untouched. Verified all endpoints + Events regression (0 failures). Media uploads remain the only deferred piece. |
+| 2026-06-21 | [BE][DATA] | **Wired Supabase Postgres via Drizzle.** Added `drizzle-orm`/`postgres`/`drizzle-kit`, the schema for all 12 tables (`src/db/schema.ts`), and a migration with **per-table RLS** (deny-by-default). Implemented Drizzle versions of the `Repository`/`EventsRepository`/`Singleton` interfaces + factory switch on `DATABASE_URL` (in-memory fallback retained); services/routes/validation/docs unchanged. Connected via IPv4 poolers — **Transaction pooler (6543)** at runtime (Vercel-ready), **Session pooler (5432)** for migrations (direct host is IPv6-only). Applied the migration, verified reads/writes/CRUD persist in Supabase + Events regression (0 failures). Resolved the in-memory Backlog item. |
+| 2026-06-22 | [FE] | **Built the admin dashboard UI** (additive; API untouched). Ported the community "liquid glass" theme into `globals.css`/`@theme` + Outfit/Inter fonts. Auth: `ADMIN_API_TOKEN` → HMAC-signed httpOnly **session cookie**, `/login` + `login`/`logout`/`requireSession` Server Actions, gated by `src/proxy.ts` (Next 16's renamed `middleware`, excludes `/api`). Data via **Server Components + Server Actions** that call this app's own `/api/v1/admin/*` (`src/lib/admin/api.ts`) — token stays server-side, API stays the validator. **Config-driven generic resource admin** (`resources.ts` → list/form/row-actions on dynamic `[resource]` routes) covering all 9 collections + page sections; bespoke **Site Config** editor (nested form + live preview pane) and **Contact** inbox; **Overview** (counts + recent messages); full-site **`/preview`** built from decoupled replica components (no `community_website` imports). Verified: `tsc`+`eslint` clean, 15/15 route/gate checks, a create→edit→delete round-trip (DB back to clean seed), and API/docs/tester regression (still reachable, ungated). Added deps `react-hook-form`, `@hookform/resolvers`, `react-icons`, `framer-motion` and optional `ADMIN_SESSION_SECRET`. |
+| 2026-06-22 | [FE] | **Admin v2: preview rework, Markdown, uploads, branding** (additive; API/DB untouched). Replaced the full-site `/preview` + side-by-side panes with **per-item, new-tab, live previews** for events/posts/site-config (`/preview/{events,posts,site}/…`), rendered by **community-faithful** detail pages copied from `community_website` (`components/preview/community/*`) and **live-synced across tabs** via `localStorage` + `useSyncExternalStore` (`lib/admin/preview-channel.ts`). **Markdown** for `events.description` + `posts.body` (`react-markdown`+`remark-gfm`, Write/Preview toggle, `.md` typography). **Drag-and-drop image uploads** (`components/admin/image-upload.tsx`) → Supabase Storage `media` bucket via a Server Action (`lib/admin/upload.ts`, `@supabase/supabase-js`, service key; `scripts/storage-setup.mjs`; 8 MB `bodySizeLimit`); image fields store the URL (no schema change). Grouped event/post forms with per-field help. Set the admin **logo + favicon** to the community PyIndore logo. Verified `tsc`+`eslint` clean and 10/10 route/preview/gate checks; uploads pending `SUPABASE_SECRET_KEY`. |
