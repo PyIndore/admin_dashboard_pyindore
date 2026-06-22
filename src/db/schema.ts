@@ -194,3 +194,44 @@ export const mailConfig = pgTable("mail_config", {
   id: integer("id").primaryKey().default(1),
   value: jsonb("value").notNull(),
 });
+
+// ── Admin auth: users, login codes, audit log ──────────────────────────────
+
+/** Dashboard login accounts. The seed `owner` (admin@pyindore.com) manages everyone. */
+export const adminUsers = pgTable("admin_users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name"),
+  role: text("role").notNull().default("admin"), // owner | admin
+  passwordHash: text("password_hash").notNull(),
+  status: text("status").notNull().default("active"), // active | disabled
+  lastLoginAt: ts("last_login_at"),
+  createdBy: text("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** Emailed one-time login codes (2nd factor). Single-use, short-lived. */
+export const loginCodes = pgTable("login_codes", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  consumedAt: ts("consumed_at"),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/** Append-only activity log — who did what. */
+export const auditLog = pgTable("audit_log", {
+  id: text("id").primaryKey(),
+  userId: text("user_id"),
+  userEmail: text("user_email"),
+  action: text("action").notNull(),
+  targetType: text("target_type"),
+  targetId: text("target_id"),
+  summary: text("summary"),
+  meta: jsonb("meta"),
+  ip: text("ip"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});

@@ -15,6 +15,13 @@
       "when": 1782098146349,
       "tag": "0001_massive_vanisher",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1782102679354,
+      "tag": "0002_puzzling_radioactive_man",
+      "breakpoints": true
     }
   ]
 }

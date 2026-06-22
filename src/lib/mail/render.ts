@@ -129,6 +129,19 @@ export async function renderContactAutoReply(c: MailConfig, submission: { name: 
   };
 }
 
+export async function renderLoginCode(c: MailConfig, opts: { code: string; name?: string | null }): Promise<RenderedEmail> {
+  const content =
+    `<p>Hi ${esc(firstName(opts.name))},</p>` +
+    `<p>Your PyIndore admin login code is:</p>` +
+    `<div style="font-size:30px;font-weight:700;letter-spacing:8px;color:${DARK};margin:18px 0">${esc(opts.code)}</div>` +
+    `<p style="color:#6b7c93;font-size:13px">It expires in 10 minutes. If you didn't try to sign in, you can ignore this email.</p>`;
+  return {
+    subject: "Your PyIndore admin login code",
+    html: layout({ contentHtml: content, footerAddress: c.footerAddress }),
+    text: `Your PyIndore admin login code: ${opts.code} (expires in 10 minutes).`,
+  };
+}
+
 export function renderContactAlert(
   c: MailConfig,
   submission: { name: string; email: string; type: string; message: string },

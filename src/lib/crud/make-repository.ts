@@ -20,6 +20,9 @@ const tables = {
   subscribers: schema.subscribers,
   campaigns: schema.campaigns,
   "email-sends": schema.emailSends,
+  "admin-users": schema.adminUsers,
+  "login-codes": schema.loginCodes,
+  "audit-log": schema.auditLog,
 } as const;
 
 export type ResourceKey = keyof typeof tables;

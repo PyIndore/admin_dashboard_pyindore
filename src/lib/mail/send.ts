@@ -9,6 +9,7 @@ import {
   renderContactAlert,
   renderContactAutoReply,
   renderEvent,
+  renderLoginCode,
   renderWelcome,
 } from "./render";
 
@@ -80,6 +81,13 @@ export async function sendConfirm(sub: MailSubscriber & { confirmToken: string }
   const c = await getMailConfig();
   const result = await send(c.sender, sub.email, await renderConfirm(c, sub, confirmUrl(sub.confirmToken)));
   await record({ subscriberId: sub.id, email: sub.email, kind: "confirm", result });
+  return result;
+}
+
+export async function sendLoginCode(user: { id: string; email: string; name?: string | null }, code: string): Promise<SendResult> {
+  const c = await getMailConfig();
+  const result = await send(c.sender, user.email, await renderLoginCode(c, { code, name: user.name }));
+  await record({ subscriberId: null, email: user.email, kind: "login-code", result });
   return result;
 }
 

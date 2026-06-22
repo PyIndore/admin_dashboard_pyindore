@@ -1,19 +1,14 @@
 /**
- * Session signing for the admin UI. The login credential is the existing
- * `ADMIN_API_TOKEN` (same as the protected API); on success it is exchanged for
- * a signed, httpOnly cookie so the raw token never persists in the browser.
- *
- * → ARCHITECTURE.md Backlog: replace with Supabase Auth (email/password).
+ * Signed session + pending-login tokens. Format: `<userId>.<expiresAtMs>.<hmac>`.
+ * The HMAC payload is namespaced (`session:` vs `pending:`) so a pending token can't
+ * be used as a full session. Secret = ADMIN_SESSION_SECRET || ADMIN_API_TOKEN.
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { SESSION_MAX_AGE } from "./constants";
+import { PENDING_MAX_AGE, SESSION_MAX_AGE } from "./constants";
 
 const secret = () => process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_API_TOKEN || "pyindore-dev-secret";
-
-function sign(payload: string): string {
-  return createHmac("sha256", secret()).update(payload).digest("base64url");
-}
+const sign = (payload: string) => createHmac("sha256", secret()).update(payload).digest("base64url");
 
 const safeEqual = (a: string, b: string) => {
   const ab = Buffer.from(a);
@@ -21,23 +16,22 @@ const safeEqual = (a: string, b: string) => {
   return ab.length === bb.length && timingSafeEqual(ab, bb);
 };
 
-/** Signed session value: `<expiresAtMs>.<hmac>`. */
-export function signSession(): string {
-  const exp = String(Date.now() + SESSION_MAX_AGE * 1000);
-  return `${exp}.${sign(exp)}`;
+function make(kind: "session" | "pending", userId: string, maxAgeSec: number): string {
+  const exp = String(Date.now() + maxAgeSec * 1000);
+  return `${userId}.${exp}.${sign(`${kind}:${userId}.${exp}`)}`;
 }
 
-export function verifySession(token: string | undefined): boolean {
-  if (!token) return false;
-  const dot = token.lastIndexOf(".");
-  if (dot < 1) return false;
-  const exp = token.slice(0, dot);
-  const sig = token.slice(dot + 1);
-  return safeEqual(sig, sign(exp)) && Number(exp) > Date.now();
+function verify(kind: "session" | "pending", token: string | undefined): { userId: string } | null {
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [userId, exp, sig] = parts;
+  if (!safeEqual(sig, sign(`${kind}:${userId}.${exp}`))) return null;
+  if (Number(exp) <= Date.now()) return null;
+  return { userId };
 }
 
-/** Validate a submitted token against `ADMIN_API_TOKEN`. */
-export function isValidAdminToken(token: string): boolean {
-  const expected = process.env.ADMIN_API_TOKEN || "";
-  return expected.length > 0 && safeEqual(token, expected);
-}
+export const signSession = (userId: string) => make("session", userId, SESSION_MAX_AGE);
+export const verifySession = (token?: string) => verify("session", token);
+export const signPending = (userId: string) => make("pending", userId, PENDING_MAX_AGE);
+export const verifyPending = (token?: string) => verify("pending", token);
