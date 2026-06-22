@@ -1,5 +1,6 @@
 import type { IconType } from "react-icons";
 import {
+  FiActivity,
   FiAward,
   FiCalendar,
   FiFileText,
@@ -13,6 +14,7 @@ import {
   FiMessageSquare,
   FiSend,
   FiSettings,
+  FiShield,
   FiTag,
   FiUserCheck,
   FiUsers,
@@ -22,6 +24,7 @@ export interface NavItem {
   href: string;
   label: string;
   icon: IconType;
+  ownerOnly?: boolean;
 }
 
 export const NAV: { group: string; items: NavItem[] }[] = [
@@ -56,4 +59,11 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   { group: "Inbox", items: [{ href: "/contact", label: "Contact", icon: FiInbox }] },
+  {
+    group: "Admin",
+    items: [
+      { href: "/users", label: "Users", icon: FiShield, ownerOnly: true },
+      { href: "/activity", label: "Activity log", icon: FiActivity },
+    ],
+  },
 ];

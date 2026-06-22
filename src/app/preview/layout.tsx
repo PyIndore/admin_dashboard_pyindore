@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { FiArrowLeft } from "react-icons/fi";
-import { requireSession } from "@/lib/admin/auth";
+import { requireSession } from "@/lib/admin/current-user";
 
 export default async function PreviewLayout({ children }: { children: React.ReactNode }) {
   await requireSession();

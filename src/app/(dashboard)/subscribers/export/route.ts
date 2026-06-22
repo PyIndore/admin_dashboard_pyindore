@@ -1,4 +1,4 @@
-import { requireSession } from "@/lib/admin/auth";
+import { requireSession } from "@/lib/admin/current-user";
 import { csvResponse, subscribersCsv } from "@/modules/subscribers";
 
 // Session-gated CSV download for the admin browser (the /api/v1 export needs the bearer token).

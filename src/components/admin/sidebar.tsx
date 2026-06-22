@@ -5,8 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV } from "@/lib/admin/nav";
 
-export function Sidebar() {
+export function Sidebar({ role }: { role: string }) {
   const path = usePathname();
+  const groups = NAV.map((g) => ({
+    ...g,
+    items: g.items.filter((it) => !it.ownerOnly || role === "owner"),
+  })).filter((g) => g.items.length > 0);
   return (
     <aside className="w-60 shrink-0 border-r border-dark-border bg-black/20 hidden md:flex flex-col">
       <div className="px-5 h-14 flex items-center gap-2.5 border-b border-dark-border">
@@ -17,7 +21,7 @@ export function Sidebar() {
         </span>
       </div>
       <nav className="flex-1 overflow-y-auto p-3">
-        {NAV.map((g) => (
+        {groups.map((g) => (
           <div key={g.group} className="mb-4">
             <div className="px-2 text-[10px] uppercase tracking-widest text-dark-tertiary font-bold mb-1.5">{g.group}</div>
             {g.items.map((it) => {
