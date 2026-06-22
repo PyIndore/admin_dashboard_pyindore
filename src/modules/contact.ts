@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { notFound } from "@/lib/api/errors";
 import { handle } from "@/lib/api/route-handler";
@@ -7,6 +8,7 @@ import { requireAdmin } from "@/lib/auth";
 import type { OpenApiContext } from "@/lib/crud/crud-openapi";
 import { makeRepository } from "@/lib/crud/make-repository";
 import { pagination } from "@/lib/crud/schema";
+import { sendContactAlert, sendContactAutoReply } from "@/lib/mail/send";
 
 const contactSubmissionSchema = z.object({
   id: z.string().uuid(),
@@ -46,6 +48,15 @@ const publicCreate = (request: Request) =>
       ...input,
       handled: false,
       createdAt: new Date().toISOString(),
+    });
+    // Fire the auto-reply + admin alert after the response (non-blocking, best-effort).
+    after(async () => {
+      try {
+        await sendContactAutoReply({ name: input.name, email: input.email });
+        await sendContactAlert(input);
+      } catch {
+        /* email failures must not affect the submission */
+      }
     });
     return jsonCreated({ ok: true }, requestId);
   });

@@ -5,7 +5,7 @@
  * default; our backend connects as `postgres`, which bypasses RLS).
  */
 
-import { boolean, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
 
@@ -124,6 +124,73 @@ export const contactSubmissions = pgTable("contact_submissions", {
 
 /** Singleton config — a single row (id = 1) holding the whole SiteConfig object. */
 export const siteConfig = pgTable("site_config", {
+  id: integer("id").primaryKey().default(1),
+  value: jsonb("value").notNull(),
+});
+
+// ── Auto-mailing: audience + email ──────────────────────────────────────────
+
+/** Community audience / mailing-list members (distinct from `members` = team/speakers). */
+export const subscribers = pgTable("subscribers", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name"),
+  // pending | subscribed | unsubscribed | bounced | complained
+  status: text("status").notNull().default("pending"),
+  interests: jsonb("interests").notNull().default([]),
+  experienceLevel: text("experience_level"),
+  tags: jsonb("tags").notNull().default([]),
+  // join | newsletter | import | manual | contact
+  source: text("source").notNull().default("join"),
+  consentedAt: ts("consented_at"),
+  confirmToken: text("confirm_token"),
+  confirmedAt: ts("confirmed_at"),
+  unsubscribeToken: text("unsubscribe_token").notNull().unique(),
+  lastEmailedAt: ts("last_emailed_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** Broadcasts / newsletters composed in the admin. */
+export const campaigns = pgTable("campaigns", {
+  id: text("id").primaryKey(),
+  subject: text("subject").notNull(),
+  preheader: text("preheader"),
+  body: text("body").notNull().default(""), // Markdown
+  audience: jsonb("audience").notNull().default({}), // { allSubscribed?, tags?, interests? }
+  // draft | scheduled | sending | sent | failed
+  status: text("status").notNull().default("draft"),
+  scheduledAt: ts("scheduled_at"),
+  sentAt: ts("sent_at"),
+  stats: jsonb("stats").notNull().default({}), // { recipients, sent, delivered, opened, clicked, bounced, failed }
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** Per-recipient send log — idempotency, per-subscriber history, and stats source. */
+export const emailSends = pgTable(
+  "email_sends",
+  {
+    id: text("id").primaryKey(),
+    campaignId: text("campaign_id"),
+    subscriberId: text("subscriber_id"),
+    email: text("email").notNull(),
+    // welcome | confirm | broadcast | event | contact-autoreply | contact-alert
+    kind: text("kind").notNull(),
+    // queued | sent | delivered | opened | clicked | bounced | failed
+    status: text("status").notNull().default("queued"),
+    providerId: text("provider_id"),
+    error: text("error"),
+    sentAt: ts("sent_at"),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  // NULL campaignId rows (transactional) are exempt — Postgres treats NULLs as distinct,
+  // so this only dedupes a given subscriber within one broadcast.
+  (t) => [unique("email_sends_campaign_subscriber_uq").on(t.campaignId, t.subscriberId)],
+);
+
+/** Singleton mail settings — a single row (id = 1) holding the MailConfig object. */
+export const mailConfig = pgTable("mail_config", {
   id: integer("id").primaryKey().default(1),
   value: jsonb("value").notNull(),
 });

@@ -17,6 +17,9 @@ const tables = {
   posts: schema.posts,
   sections: schema.sections,
   "contact-submissions": schema.contactSubmissions,
+  subscribers: schema.subscribers,
+  campaigns: schema.campaigns,
+  "email-sends": schema.emailSends,
 } as const;
 
 export type ResourceKey = keyof typeof tables;
