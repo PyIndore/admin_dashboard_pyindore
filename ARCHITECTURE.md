@@ -6,7 +6,7 @@
 >
 > Legend: ✅ = in place / decided · 🔶 = **proposed, pending owner approval** · ⛔ = explicitly out of scope.
 >
-> **Current state: backend + admin UI built, on Supabase.** Next.js app with the full **public + admin REST API** (`/api/v1`) for every content type — events, posts, members, testimonials, community-features, faq, social-links, inquiry-types, sponsors, page sections, the SiteConfig singleton, and contact submissions — plus OpenAPI/Swagger docs (`/api-docs`). Persistence is **Supabase Postgres via Drizzle** (in-memory fallback when `DATABASE_URL` is unset). The **admin dashboard UI** is now built (themed to match the community site): token-login → session cookie, Server-Component/Server-Action CRUD over every resource, and an in-admin **live preview** of the public site. Still temporary: **real admin auth** (token → cookie for now; Supabase Auth later) and **media uploads** (Supabase Storage). Tracked in the **Backlog** section.
+> **Current state: backend + admin UI + auto-mailing built, on Supabase.** Next.js app with the full **public + admin REST API** (`/api/v1`) for every content type — events, posts, members, testimonials, community-features, faq, social-links, inquiry-types, sponsors, page sections, the SiteConfig singleton, and contact submissions — plus OpenAPI/Swagger docs (`/api-docs`). Persistence is **Supabase Postgres via Drizzle** (in-memory fallback when `DATABASE_URL` is unset). The **admin dashboard UI** is built (themed to match the community site): token-login → session cookie, Server-Component/Server-Action CRUD over every resource, per-item live preview, and drag-and-drop uploads. The **auto-mailing** system is built: a community **audience** (subscribers with interests/tags/consent), hosted **join/confirm/unsubscribe/preferences** pages, **broadcasts** (compose → segment → send, batched, with open/click/bounce stats via webhooks), and automated **welcome / event-notification / contact** emails — all via **Resend** (data owned in our DB; Resend is transport). Still temporary: **real admin auth** (token → cookie; Supabase Auth later). Tracked in the **Backlog** section.
 
 ---
 
@@ -111,6 +111,9 @@ _Empty — nothing installed yet. Populate as packages are added; keep in sync w
 | @asteasolutions/zod-to-openapi (7.3.4, pinned for zod 3) | Generate the OpenAPI spec from zod schemas | API docs |
 | drizzle-orm + postgres | Typed schema/queries + Postgres driver (Supabase) | DB |
 | drizzle-kit (dev) | Generate migrations from the schema | DB |
+| resend | Email transport (transactional + batch) | auto-mailing |
+| marked | Markdown → HTML for email bodies | auto-mailing |
+| svix | Verify Resend (Svix) webhook signatures | auto-mailing |
 
 ---
 
@@ -234,8 +237,11 @@ _All public endpoints below are **implemented (✅)**. Lists are paginated (`?pa
 | `/api/v1/public/sponsors` | GET | Sponsors / partners | `{ items: SponsorPublic[], … }` | ✅ |
 | `/api/v1/public/inquiry-types` | GET | Contact-form options | `{ items: InquiryTypePublic[], … }` | ✅ |
 | `/api/v1/public/contact` | POST | Receive a contact submission | `{ ok: true }` | ✅ |
+| `/api/v1/public/subscribe` | POST | Join the mailing list (`{ email, name?, interests?, experienceLevel?, source? }`; honeypot + rate-limited) | `{ ok, status }` | ✅ |
+| `/api/v1/public/unsubscribe?token` | GET · POST | One-click unsubscribe (RFC 8058 List-Unsubscribe target) | `{ ok }` / 302 | ✅ |
 
 > Each `<Resource>Public` DTO = the resource model minus `status`, `createdAt`, `updatedAt`.
+> Confirm/unsubscribe/preferences also have **hosted HTML pages** (`/subscribe/confirm`, `/unsubscribe`, `/preferences`, `/join`).
 
 ### Admin API (authenticated, read/write)
 
@@ -261,7 +267,19 @@ _Namespaced under `/api/v1/admin/*`, gated by `requireAdmin` (Bearer `ADMIN_API_
 | `/api/v1/admin/contact-submissions` | GET | List submissions (`?handled=true\|false`) |
 | `/api/v1/admin/contact-submissions/:id` | GET · PATCH · DELETE | View, mark `handled`, delete |
 
-Media uploads (image fields currently take URLs) are deferred — they need Supabase Storage (Backlog). 🔶
+**Auto-mailing** (✅ implemented):
+
+| Path | Method | Purpose |
+| ---- | ------ | ------- |
+| `/api/v1/admin/subscribers` | GET · POST | List (`?status,tag,interest,source,q`) / add manually |
+| `/api/v1/admin/subscribers/:id` | GET · PATCH · DELETE | View (with email history), edit tags/interests/status, delete |
+| `/api/v1/admin/subscribers/import` · `/export` | POST · GET | Bulk import (JSON) / CSV export |
+| `/api/v1/admin/campaigns` | GET · POST | List / create a broadcast |
+| `/api/v1/admin/campaigns/:id` | GET · PATCH · DELETE | Manage a draft (GET includes computed stats) |
+| `/api/v1/admin/campaigns/:id/send` · `/send-test` | POST | Send to the audience / send a test to one address |
+| `/api/v1/admin/mail-config` | GET · PATCH | Sender identity, opt-in mode, templates (singleton) |
+| `/api/v1/webhooks/resend` | POST | Resend delivery/open/click/bounce events (Svix-verified; public) |
+| `/api/v1/cron/dispatch` | GET · POST | Broadcast worker — drains queued sends (guarded by `CRON_SECRET`) |
 
 ---
 
@@ -284,7 +302,13 @@ _All implemented (✅) as zod schemas (the single source of truth for types + Op
 - **SocialLink** ✅ — `id, platform, label, description|null, url, status, order, …ts` (Telegram, WhatsApp, LinkedIn, GitHub, Meetup, Luma, Twitter/X).
 - **InquiryType** ✅ — `id, value, label, status, order, …ts` (contact-form select options).
 - **ContactSubmission** ✅ — `id, name, email, type, message, handled, createdAt` (write target of `POST /contact`; admin-reviewed). Not a publish/order collection.
-- **MediaAsset** 🔶 — deferred (needs Supabase Storage). Image fields currently store URLs.
+- **MediaAsset** 🔶 — deferred (a media library). Uploads work via Supabase Storage; fields store the public URL.
+
+**Auto-mailing (✅, owned in our DB; Resend is transport):**
+- **Subscriber** ✅ — `id, email (unique), name, status (pending|subscribed|unsubscribed|bounced|complained), interests[], experienceLevel, tags[], source (join|newsletter|import|manual|contact), consentedAt, confirmToken, confirmedAt, unsubscribeToken (unique), lastEmailedAt, …ts`. The community **audience** — distinct from `members` (team/speakers).
+- **Campaign** ✅ — `id, subject, preheader, body (markdown), audience {allSubscribed|tags|interests}, status (draft|scheduled|sending|sent|failed), scheduledAt, sentAt, stats, …ts`. Broadcasts; stats are computed from EmailSend on read.
+- **EmailSend** ✅ — `id, campaignId, subscriberId, email, kind (welcome|confirm|broadcast|event|contact-*), status (queued|sent|delivered|opened|clicked|bounced|failed), providerId, error, sentAt`. Per-recipient log → idempotency (unique `campaignId+subscriberId`), per-subscriber history, and campaign stats (webhook-updated).
+- **MailConfig** ✅ — singleton: sender `{fromName, fromEmail, replyTo}`, `doubleOptIn`, per-feature toggles, `contactAlertEmail`, `footerAddress`, editable email `templates`. Defaults from env (swappable), admin-editable.
 
 **Auth:**
 - **AdminUser** 🔶 — managed by Supabase Auth (likely); app-side `role` for authorization. Never exposed publicly.
@@ -351,6 +375,7 @@ _What was decided, alternatives, why. Tag: [FE] / [BE] / [CONTRACT] / [INFRA] / 
 - **[FE] Markdown for long-form content ✅** — `events.description` + `posts.body` are Markdown (`react-markdown` + `remark-gfm`); a Write/Preview textarea in the form, rendered (`.md` styles) in the detail previews. The DB still stores plain text — no schema change.
 - **[FE][BE] Drag-and-drop media uploads via Supabase Storage ✅** — image fields (covers, avatars, sponsor/brand logos, favicon) use a drag-drop uploader; a **Server Action** (`lib/admin/upload.ts`) uploads to the public `media` bucket with the **service key** (server-only, never in the browser) and returns the public URL stored in the field. No API/DB change; bucket created by `scripts/storage-setup.mjs`. Raised `serverActions.bodySizeLimit` to 8 MB.
 - **[FE] Admin branding = community PyIndore logo ✅** — `public/logo.png` + `src/app/icon.png` (favicon) copied from `community_website`; sidebar/login/preview use it.
+- **[BOTH] Auto-mailing: own the data, Resend is transport ✅** — subscribers/campaigns/sends live in **our** Supabase DB (full CRM/segmentation in-admin, no vendor lock-in, cheap transactional pricing), and **Resend** only sends (transactional + 100-per-call batch). We implement unsubscribe (token + suppression) + `List-Unsubscribe` one-click ourselves. Chosen over Resend Audiences/Broadcasts (their hosted store) so the audience is ours. Provider + sender are isolated (`src/lib/mail/*`) and **swappable** (env-defaulted, admin-editable sender). Compliance built-in: **double opt-in** (default on), consent capture, suppression enforced pre-send, bounce/complaint auto-suppression via webhooks, honeypot + rate-limit on signup. Broadcasts queue per-recipient `email_sends` (idempotent) and drain via a `CRON_SECRET`-guarded worker; stats come from Svix-verified Resend webhooks. (See Backlog for go-live: verify a sending subdomain.)
 - **[FE] Next 16 `proxy` over deprecated `middleware` ✅** — the gate lives in `src/proxy.ts` (Next 16 renamed the convention; `middleware.ts` warns as deprecated).
 - _More added as the stack is approved._
 
@@ -371,6 +396,11 @@ _Never commit real values. Mark which surface consumes each._
 | `NEXT_PUBLIC_SUPABASE_URL` ✅ | Supabase project URL — used by the media-upload Server Action (and Auth later) | for uploads | — |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` 🔶 | Supabase publishable key (for Auth later) | when that lands | — |
 | `SUPABASE_SECRET_KEY` ✅ | Server-only **service-role** key powering admin media uploads to the `media` bucket — **never** expose to a browser. Without it, uploads return a clear "not configured" error. | for uploads | — |
+| `RESEND_API_KEY` ✅ | Server-only Resend key. Email sending no-ops (clear error) until set; subscribers are still captured. | for email | — |
+| `RESEND_WEBHOOK_SECRET` ✅ | Svix signing secret (`whsec_…`) for the Resend webhook (delivery/open/bounce stats). | for stats | — |
+| `MAIL_FROM_EMAIL` / `MAIL_FROM_NAME` / `MAIL_REPLY_TO` ✅ | Default sender identity (swappable; also editable in admin Mail settings). From must be on a Resend-verified (sub)domain. | for email | `no-reply@pyindore.com` / `PyIndore` / `contact@pyindore.org` |
+| `APP_BASE_URL` ✅ | Public origin used to build confirm/unsubscribe/preferences links. | for email | `http://localhost:3001` |
+| `CRON_SECRET` ✅ | Shared secret guarding the broadcast worker (`/api/v1/cron/dispatch`; Vercel Cron Bearer). | for broadcasts | — |
 | `PUBLIC_CORS_ORIGINS` 🔶 | Allow-listed origins for the public API (the website) | yes | — |
 
 ### Admin UI (browser-exposed)
@@ -387,6 +417,7 @@ _Never commit real values. Mark which surface consumes each._
 | Supabase — Postgres ✅ | Backend | Primary datastore (all content) | anon key (RLS) + service-role key (server only) | 5xx; surface generic error + requestId |
 | Supabase — Storage ✅ | Backend/Admin UI | Logos, backgrounds, event/gallery/member images | service-role key (server) | upload fails gracefully; content saved without media |
 | Supabase — Auth 🔶 (likely) | Admin UI/Backend | Organizer login (approach not finalised) | Supabase session | block admin access; public API unaffected |
+| **Resend** ✅ | Backend (mail) | Email transport — transactional + batch sends; delivery/open/bounce webhooks | `RESEND_API_KEY` (server) + Svix webhook secret | sends no-op with a clear error; capture unaffected |
 | **community_website** | — (it consumes *this* app) | Renders content from the public API | CORS allow-list / read-key | this app's job: keep the public contract stable |
 
 ---
@@ -448,7 +479,8 @@ _Choices we made deliberately to move fast, that **must** be revisited. Each is 
 - [ ] **[FE] Per-section live preview** — events/posts/site-config have new-tab previews; add the same, one section at a time, for page **Sections**.
 - [ ] **[FE] Reordering & list ergonomics** — `order` is edited as a numeric field; add drag-and-drop reordering. Admin list pages fetch `pageSize=100` (no UI pagination yet); add pagination/search when lists grow.
 - [ ] **[BE] Lazy-seed → explicit seed for production** — empty tables seed on first read (a write during a GET). Fine for dev; for prod, move seeding to an explicit step/script.
-- [ ] **[BE] Auto-mailing contact submissions** — submissions are stored + admin-reviewed only; add an email notification (recipient + mailer) when one arrives. _(Deferred per owner.)_
+- [ ] **[INFRA] Auto-mailing go-live** — verify a sending **subdomain** (SPF/DKIM/DMARC) in Resend, set `RESEND_API_KEY` + `RESEND_WEBHOOK_SECRET`, register the webhook, and add a Vercel **Cron** hitting `/api/v1/cron/dispatch` (with `CRON_SECRET`) each minute. Until then, sending no-ops (capture still works) and dev mode delivers only to your own verified address.
+- [ ] **[BE] Auto-mailing — scale + polish** — `subscribers`/`email_sends` are fetched-all then JS-filtered (fine while small) → push to SQL as the list grows; batch **event notifications** (currently per-recipient); add **scheduling** (`scheduledAt` is stored but the cron doesn't trigger scheduled sends yet); consider React-Email templates + A/B subjects. Optional: sync to **Resend Audiences/Broadcasts** for a hosted preference center.
 - [ ] **[BE] Media uploads — hardening** — uploads work (public `media` bucket via service key). Later: image optimisation/resizing, a `MediaAsset` model + library view, and per-object cleanup on delete.
 - [ ] **[BE] Retrofit Events onto the generic CRUD foundation** (`lib/crud`) for uniformity, and dedupe the slug logic (events has its own copy of the resolve/ensure helpers vs `lib/slug.resolveUniqueSlug`).
 - [ ] **[BE] Sections page-filtering** — `/pages/home` is hard-coded to page `home` (fine while there's one page); generalise when more pages exist.
@@ -494,3 +526,4 @@ _One row per session. Scope tags: `[FE]` admin UI · `[BE]` backend · `[CONTRAC
 | 2026-06-21 | [BE][DATA] | **Wired Supabase Postgres via Drizzle.** Added `drizzle-orm`/`postgres`/`drizzle-kit`, the schema for all 12 tables (`src/db/schema.ts`), and a migration with **per-table RLS** (deny-by-default). Implemented Drizzle versions of the `Repository`/`EventsRepository`/`Singleton` interfaces + factory switch on `DATABASE_URL` (in-memory fallback retained); services/routes/validation/docs unchanged. Connected via IPv4 poolers — **Transaction pooler (6543)** at runtime (Vercel-ready), **Session pooler (5432)** for migrations (direct host is IPv6-only). Applied the migration, verified reads/writes/CRUD persist in Supabase + Events regression (0 failures). Resolved the in-memory Backlog item. |
 | 2026-06-22 | [FE] | **Built the admin dashboard UI** (additive; API untouched). Ported the community "liquid glass" theme into `globals.css`/`@theme` + Outfit/Inter fonts. Auth: `ADMIN_API_TOKEN` → HMAC-signed httpOnly **session cookie**, `/login` + `login`/`logout`/`requireSession` Server Actions, gated by `src/proxy.ts` (Next 16's renamed `middleware`, excludes `/api`). Data via **Server Components + Server Actions** that call this app's own `/api/v1/admin/*` (`src/lib/admin/api.ts`) — token stays server-side, API stays the validator. **Config-driven generic resource admin** (`resources.ts` → list/form/row-actions on dynamic `[resource]` routes) covering all 9 collections + page sections; bespoke **Site Config** editor (nested form + live preview pane) and **Contact** inbox; **Overview** (counts + recent messages); full-site **`/preview`** built from decoupled replica components (no `community_website` imports). Verified: `tsc`+`eslint` clean, 15/15 route/gate checks, a create→edit→delete round-trip (DB back to clean seed), and API/docs/tester regression (still reachable, ungated). Added deps `react-hook-form`, `@hookform/resolvers`, `react-icons`, `framer-motion` and optional `ADMIN_SESSION_SECRET`. |
 | 2026-06-22 | [FE] | **Admin v2: preview rework, Markdown, uploads, branding** (additive; API/DB untouched). Replaced the full-site `/preview` + side-by-side panes with **per-item, new-tab, live previews** for events/posts/site-config (`/preview/{events,posts,site}/…`), rendered by **community-faithful** detail pages copied from `community_website` (`components/preview/community/*`) and **live-synced across tabs** via `localStorage` + `useSyncExternalStore` (`lib/admin/preview-channel.ts`). **Markdown** for `events.description` + `posts.body` (`react-markdown`+`remark-gfm`, Write/Preview toggle, `.md` typography). **Drag-and-drop image uploads** (`components/admin/image-upload.tsx`) → Supabase Storage `media` bucket via a Server Action (`lib/admin/upload.ts`, `@supabase/supabase-js`, service key; `scripts/storage-setup.mjs`; 8 MB `bodySizeLimit`); image fields store the URL (no schema change). Grouped event/post forms with per-field help. Set the admin **logo + favicon** to the community PyIndore logo. Verified `tsc`+`eslint` clean and 10/10 route/preview/gate checks; uploads pending `SUPABASE_SECRET_KEY`. |
+| 2026-06-22 | [BOTH] | **Auto-mailing** (additive; existing API/UI untouched except a contact-trigger hook). New Supabase tables (`subscribers`, `campaigns`, `email_sends`, `mail_config`) + migration with RLS. **Audience:** public `POST /public/subscribe` (honeypot + rate-limit) + hosted `/join`, `/subscribe/confirm`, `/unsubscribe`, `/preferences` pages (gate-excluded); admin **Subscribers** (search/filter/tag, detail+history, manual add, CSV import/export). **Broadcasts:** admin **Campaigns** composer (Markdown + audience picker w/ live count + send-test) → batched send engine (`lib/mail/broadcast.ts`) drained by a `CRON_SECRET` worker; **stats** from Svix-verified Resend webhooks (delivery/open/click/bounce → auto-suppress). **Automated emails:** welcome (+ double opt-in confirm), event-published notify (button on the event editor), contact auto-reply + admin alert (via `after()`). **Mail settings** singleton (sender/opt-in/templates, env-defaulted + swappable). Data owned in our DB; **Resend** is transport (`lib/mail/*`, behind a swappable interface; no-ops without `RESEND_API_KEY`). Added deps `resend`, `marked`, `svix`. Verified `tsc`+`eslint` clean and **17/17** integration checks (subscribe→DB→confirm→unsubscribe, admin pages, campaign pipeline, webhook/cron guards, regression, gate); real delivery pending `RESEND_API_KEY` + a verified subdomain. |

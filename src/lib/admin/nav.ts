@@ -9,9 +9,12 @@ import {
   FiInbox,
   FiLayout,
   FiLink,
+  FiMail,
   FiMessageSquare,
+  FiSend,
   FiSettings,
   FiTag,
+  FiUserCheck,
   FiUsers,
 } from "react-icons/fi";
 
@@ -42,6 +45,14 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/sections", label: "Page Sections", icon: FiLayout },
       { href: "/site", label: "Site Config", icon: FiSettings },
+    ],
+  },
+  {
+    group: "Audience",
+    items: [
+      { href: "/subscribers", label: "Subscribers", icon: FiUserCheck },
+      { href: "/campaigns", label: "Campaigns", icon: FiSend },
+      { href: "/mail", label: "Mail settings", icon: FiMail },
     ],
   },
   { group: "Inbox", items: [{ href: "/contact", label: "Contact", icon: FiInbox }] },
