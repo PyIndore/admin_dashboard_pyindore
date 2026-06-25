@@ -87,6 +87,11 @@ export function toFormValues(c: ResourceConfig, initial?: Record<string, any>): 
       case "json":
         v[f.name] = raw != null ? JSON.stringify(raw, null, 2) : (f.placeholder ?? "[]");
         break;
+      case "select":
+        // New items default to the first option (e.g. status → "draft") so a save
+        // without touching the dropdown doesn't submit an invalid empty value.
+        v[f.name] = raw != null ? String(raw) : (f.options?.[0]?.value ?? "");
+        break;
       default:
         v[f.name] = raw == null ? "" : String(raw);
     }
