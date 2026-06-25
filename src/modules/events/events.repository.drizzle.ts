@@ -1,11 +1,13 @@
 /**
  * Drizzle-backed events repository. Mirrors the in-memory filtering (events is a
- * small table) so the service is unchanged. Lazily seeds an empty table.
+ * small table) so the service is unchanged. Seeds an empty table at most once ever
+ * (via `claimSeed`), so events the admin deletes are not resurrected on a cold start.
  */
 
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { events as eventsTable } from "@/db/schema";
+import { claimSeed } from "@/lib/crud/seed-once";
 import type { Event } from "./event.model";
 import type { EventListFilters, EventsRepository } from "./events.repository";
 import { createSeedEvents } from "./events.repository.memory";
@@ -16,6 +18,7 @@ export class DrizzleEventsRepository implements EventsRepository {
   private async ensureSeeded(): Promise<void> {
     if (this.seeded) return;
     this.seeded = true;
+    if (!(await claimSeed("events"))) return;
     const existing = await getDb().select().from(eventsTable).limit(1);
     if (existing.length === 0) {
       await getDb().insert(eventsTable).values(createSeedEvents()).onConflictDoNothing();

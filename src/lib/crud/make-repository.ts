@@ -33,6 +33,6 @@ export function makeRepository<T extends Identifiable>(opts: {
   seed: T[];
 }): Repository<T> {
   return isDbEnabled()
-    ? new DrizzleRepository<T>(tables[opts.resource], opts.seed)
+    ? new DrizzleRepository<T>(opts.resource, tables[opts.resource], opts.seed)
     : new InMemoryRepository<T>(opts.seed);
 }

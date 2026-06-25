@@ -235,3 +235,13 @@ export const auditLog = pgTable("audit_log", {
   ip: text("ip"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
+
+/**
+ * One-time seed marker. A resource is recorded here the first time the lazy seed
+ * runs for it; after that the seed never runs again — so a table the admin
+ * deliberately empties is NOT refilled on the next cold serverless start.
+ */
+export const seedState = pgTable("seed_state", {
+  resource: text("resource").primaryKey(),
+  seededAt: ts("seeded_at").notNull().defaultNow(),
+});
