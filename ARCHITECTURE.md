@@ -407,7 +407,7 @@ _Never commit real values. Mark which surface consumes each._
 | `MAIL_FROM_EMAIL` / `MAIL_FROM_NAME` / `MAIL_REPLY_TO` ✅ | Default sender identity (swappable; also editable in admin Mail settings). From must be on a Resend-verified (sub)domain. | for email | `no-reply@pyindore.com` / `PyIndore` / `contact@pyindore.org` |
 | `APP_BASE_URL` ✅ | Public origin used to build confirm/unsubscribe/preferences links. | for email | `http://localhost:3001` |
 | `CRON_SECRET` ✅ | Shared secret guarding the broadcast worker (`/api/v1/cron/dispatch`; Vercel Cron Bearer). | for broadcasts | — |
-| `PUBLIC_CORS_ORIGINS` 🔶 | Allow-listed origins for the public API (the website) | yes | — |
+| `PUBLIC_CORS_ORIGIN` ✅ | `Access-Control-Allow-Origin` for `/api/v1/public/*` (the community website's browser forms). | no | `*` |
 
 ### Admin UI (browser-exposed)
 | Variable | Purpose | Required | Default | Public? |
@@ -476,6 +476,39 @@ curl -H "Authorization: Bearer $ADMIN_API_TOKEN" http://localhost:3001/api/v1/ad
 
 ---
 
+## Pre-Production Checklist
+
+Check/replace these **before a production deploy** — most are dev placeholders that are unsafe or non-functional in prod. All secrets go through the host's secret manager, never the repo.
+
+### Secrets & credentials
+- [ ] **`ADMIN_API_TOKEN`** — generate a strong random value (`openssl rand -hex 32`); the dev token must not ship.
+- [ ] **`ADMIN_SESSION_SECRET`** — set a dedicated HMAC secret (don't let it fall back to `ADMIN_API_TOKEN`).
+- [ ] **Owner password** — change `ADMIN_SEED_PASSWORD` from `ChangeMe!123` (or change the owner's password after first login). The seed only runs on first boot.
+- [ ] ⚠️ **`LOGIN_BACKUP_CODES`** — the defaults (`000000,111111,…`) are trivially guessable; replace with strong random codes or disable them once OTP email is live. Anyone with the password + a default code can sign in.
+- [ ] **`DATABASE_URL` / `DIRECT_URL`** — set via secret manager; runtime uses the transaction pooler (6543), migrations the session pooler (5432).
+- [ ] **`SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `CRON_SECRET`** — set real values; server-only, never in a client bundle.
+
+### Email / Resend go-live
+- [ ] Verify the **sending domain/subdomain** in Resend (SPF/DKIM/DMARC) so login codes + transactional/broadcast mail actually deliver (until then, login relies on backup codes).
+- [ ] Point `MAIL_FROM_EMAIL` at an address on the verified domain (also editable in Mail settings).
+- [ ] Register the Resend **webhook** → `/api/v1/webhooks/resend` (with `RESEND_WEBHOOK_SECRET`) to get open/click/bounce stats + auto-suppression.
+- [ ] Add a **Cron** (e.g. Vercel Cron) hitting `/api/v1/cron/dispatch` with `CRON_SECRET` to drain broadcast queues (and to send `scheduledAt` campaigns once that's wired).
+
+### Public API / CORS
+- [ ] Pin **`PUBLIC_CORS_ORIGIN`** to the community site's real origin (the `*` default is for dev convenience).
+- [ ] Add **rate limiting** on the public POSTs (`/contact`, `/subscribe`) — not implemented yet.
+- [ ] Set **`APP_BASE_URL`** to the deployed admin origin (builds confirm/unsubscribe/preferences links).
+- [ ] Decide on **`API_DOCS_ENABLED=false`** (or protect `/api-docs`, `/api/v1/openapi.json`, `/api-tester.html`) in prod.
+
+### Database / Supabase
+- [ ] Confirm **migrations are applied** (forward-only) and **RLS** is on for every table.
+- [ ] Replace **lazy-seed** (a write during a GET) with an explicit seed step. Note: the home-section `data` (About cards/tiles, intro subheadings, speaker/join CTAs) was populated **at runtime** and isn't in `modules/sections.ts` yet — a fresh DB won't have it, so the community site would fall back for those bits.
+
+### Known issues to clear
+- [ ] The intermittent **`/admin/events` 500** under concurrent first-load (see Known Bugs) — harden the lazy-seed race / timestamp mapping before relying on it under traffic.
+
+---
+
 ## Backlog (Temporary Decisions to Revisit)
 
 _Choices we made deliberately to move fast, that **must** be revisited. Each is a temporary stand-in, not the final design. Remove an item (move it to the Changelog) once it's properly resolved._
@@ -490,7 +523,7 @@ _Choices we made deliberately to move fast, that **must** be revisited. Each is 
 - [ ] **[BE] Media uploads — hardening** — uploads work (public `media` bucket via service key). Later: image optimisation/resizing, a `MediaAsset` model + library view, and per-object cleanup on delete.
 - [ ] **[BE] Retrofit Events onto the generic CRUD foundation** (`lib/crud`) for uniformity, and dedupe the slug logic (events has its own copy of the resolve/ensure helpers vs `lib/slug.resolveUniqueSlug`).
 - [ ] **[BE] Sections page-filtering** — `/pages/home` is hard-coded to page `home` (fine while there's one page); generalise when more pages exist.
-- [ ] **[BE][SECURITY] Public API hardening** — CORS allow-list (`PUBLIC_CORS_ORIGINS`) and rate limiting are not implemented yet on the public surface (esp. `POST /contact`).
+- [ ] **[BE][SECURITY] Public API hardening** — **CORS is now enabled** on `/api/v1/public/*` (`next.config.ts` `headers()`; `Access-Control-Allow-Origin: *`, override via `PUBLIC_CORS_ORIGIN`) so the community website's browser forms work. Still to do: a real **allow-list** (pin origins) and **rate limiting** on the public surface (esp. `POST /contact`, `/subscribe`).
 - [ ] **[INFRA] Test framework** — no automated tests yet. Add Vitest + service/route/contract tests (the events service and slug logic are the first candidates).
 - [ ] **[BE][SECURITY] API docs hardening** — `/api-docs` + `/api/v1/openapi.json` are public (no secrets exposed, only endpoint shapes); decide whether to disable (`API_DOCS_ENABLED=false`) or protect them in production. Swagger UI assets load from the jsDelivr CDN; vendor `swagger-ui-dist` into `public/` if offline/self-hosted docs are required.
 
@@ -505,7 +538,7 @@ _Choices we made deliberately to move fast, that **must** be revisited. Each is 
 
 ## Known Bugs
 
-- [ ] **[FE] New-content create fails unless a Status is picked.** On any "New …" form the **Status** `<select>` defaults to `""` (`toFormValues` default case, `src/lib/admin/resources.ts:90`), and `toPayload` passes it through (`:120`), so the API rejects with _"Invalid enum value. Expected 'draft' | 'published', received ''."_ Affects **create** for every generic resource (edit is fine — status is pre-filled). Fix: default a `select` to its first option (status → `"draft"`). _Found via the headed browser test._
+- [x] ~~**[FE] New-content create failed unless a Status was picked.**~~ **Fixed** — `toFormValues` now defaults a `select` to its first option (status → `"draft"`) so a save without touching the dropdown is valid (`src/lib/admin/resources.ts`).
 - [ ] **[BE] Intermittent 500 on `/api/v1/admin/events` (and `/public/events`).** `DrizzleEventsRepository.list` (`src/modules/events/events.repository.drizzle.ts:28`) occasionally throws `Cannot read properties of undefined (reading 'toISOString')` while mapping rows under **concurrent first-access** load; re-tested 5/5 OK afterwards, so it's transient. Likely the lazy-seed race in `ensureSeeded` (sets `seeded = true` before the insert finishes) and/or the `mode:"string"` timestamp mapping via the transaction pooler. The Events admin list **silently swallows** the error (`.catch()` → empty list) instead of showing an error state.
 
 ---
@@ -535,3 +568,4 @@ _One row per session. Scope tags: `[FE]` admin UI · `[BE]` backend · `[CONTRAC
 | 2026-06-22 | [FE] | **Admin v2: preview rework, Markdown, uploads, branding** (additive; API/DB untouched). Replaced the full-site `/preview` + side-by-side panes with **per-item, new-tab, live previews** for events/posts/site-config (`/preview/{events,posts,site}/…`), rendered by **community-faithful** detail pages copied from `community_website` (`components/preview/community/*`) and **live-synced across tabs** via `localStorage` + `useSyncExternalStore` (`lib/admin/preview-channel.ts`). **Markdown** for `events.description` + `posts.body` (`react-markdown`+`remark-gfm`, Write/Preview toggle, `.md` typography). **Drag-and-drop image uploads** (`components/admin/image-upload.tsx`) → Supabase Storage `media` bucket via a Server Action (`lib/admin/upload.ts`, `@supabase/supabase-js`, service key; `scripts/storage-setup.mjs`; 8 MB `bodySizeLimit`); image fields store the URL (no schema change). Grouped event/post forms with per-field help. Set the admin **logo + favicon** to the community PyIndore logo. Verified `tsc`+`eslint` clean and 10/10 route/preview/gate checks; uploads pending `SUPABASE_SECRET_KEY`. |
 | 2026-06-22 | [BOTH] | **Auto-mailing** (additive; existing API/UI untouched except a contact-trigger hook). New Supabase tables (`subscribers`, `campaigns`, `email_sends`, `mail_config`) + migration with RLS. **Audience:** public `POST /public/subscribe` (honeypot + rate-limit) + hosted `/join`, `/subscribe/confirm`, `/unsubscribe`, `/preferences` pages (gate-excluded); admin **Subscribers** (search/filter/tag, detail+history, manual add, CSV import/export). **Broadcasts:** admin **Campaigns** composer (Markdown + audience picker w/ live count + send-test) → batched send engine (`lib/mail/broadcast.ts`) drained by a `CRON_SECRET` worker; **stats** from Svix-verified Resend webhooks (delivery/open/click/bounce → auto-suppress). **Automated emails:** welcome (+ double opt-in confirm), event-published notify (button on the event editor), contact auto-reply + admin alert (via `after()`). **Mail settings** singleton (sender/opt-in/templates, env-defaulted + swappable). Data owned in our DB; **Resend** is transport (`lib/mail/*`, behind a swappable interface; no-ops without `RESEND_API_KEY`). Added deps `resend`, `marked`, `svix`. Verified `tsc`+`eslint` clean and **17/17** integration checks (subscribe→DB→confirm→unsubscribe, admin pages, campaign pipeline, webhook/cron guards, regression, gate); real delivery pending `RESEND_API_KEY` + a verified subdomain. |
 | 2026-06-22 | [BOTH] | **Multi-user admin auth + activity log** (additive; REST API untouched). New tables `admin_users`, `login_codes`, `audit_log` (+ migration + RLS). Replaced the shared-token UI login with **email + password + a 6-digit emailed code** (`lib/admin/{password(scrypt),session,users,login-codes,current-user,auth}.ts`): two-stage `/login`, pending cookie, code = emailed OTP **or** reusable env **backup codes** (`LOGIN_BACKUP_CODES`). Seeded **owner** `admin@pyindore.com` (`ADMIN_SEED_PASSWORD`); session cookie now carries the userId and `requireSession()` loads the active user. **Owner-only `/users`** management (`user-actions.ts`, server-side `requireOwner`) and an append-only **`/activity`** log (`audit.ts`) instrumented across every mutating Server Action. `ADMIN_API_TOKEN` is now internal-API-only. Verified `tsc`+`eslint` clean and **12/12** auth checks (seed/creds/OTP/backup-code, gate, owner-only redirect, regression: admin API still token-gated); real OTP email pending the verified domain (backup codes cover it). |
+| 2026-06-22 | [FE][BE] | **Fixed two browser-found bugs.** (1) **Empty-status create** — `toFormValues` now defaults a `select` to its first option (status → `draft`) so create works without touching the dropdown. (2) **CORS** — added `headers()` for `/api/v1/public/*` (`Access-Control-Allow-Origin`, override via `PUBLIC_CORS_ORIGIN`) so the community website's browser **contact + newsletter forms** can submit cross-origin (admin endpoints stay browser-inaccessible). Verified with a **15/15 headed Chromium E2E** across both apps (login, content CRUD, all sections, community forms → data lands in the admin inbox/subscribers). `tsc`+`eslint` clean. Also added a **Pre-Production Checklist** (secrets, Resend go-live, CORS pinning, RLS/seed, known issues). |
