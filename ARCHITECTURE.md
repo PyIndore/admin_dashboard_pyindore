@@ -505,7 +505,8 @@ _Choices we made deliberately to move fast, that **must** be revisited. Each is 
 
 ## Known Bugs
 
-- [ ] _None known._
+- [ ] **[FE] New-content create fails unless a Status is picked.** On any "New …" form the **Status** `<select>` defaults to `""` (`toFormValues` default case, `src/lib/admin/resources.ts:90`), and `toPayload` passes it through (`:120`), so the API rejects with _"Invalid enum value. Expected 'draft' | 'published', received ''."_ Affects **create** for every generic resource (edit is fine — status is pre-filled). Fix: default a `select` to its first option (status → `"draft"`). _Found via the headed browser test._
+- [ ] **[BE] Intermittent 500 on `/api/v1/admin/events` (and `/public/events`).** `DrizzleEventsRepository.list` (`src/modules/events/events.repository.drizzle.ts:28`) occasionally throws `Cannot read properties of undefined (reading 'toISOString')` while mapping rows under **concurrent first-access** load; re-tested 5/5 OK afterwards, so it's transient. Likely the lazy-seed race in `ensureSeeded` (sets `seeded = true` before the insert finishes) and/or the `mode:"string"` timestamp mapping via the transaction pooler. The Events admin list **silently swallows** the error (`.catch()` → empty list) instead of showing an error state.
 
 ---
 
