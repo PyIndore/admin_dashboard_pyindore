@@ -3,8 +3,9 @@
  * all rows and applies the JS filter/sort/paginate the services pass in — the
  * exact behaviour of the in-memory repo, so nothing upstream changes.
  *
- * On first access it lazily seeds an empty table from the same seed the
- * in-memory repo uses, keeping seed content in one place.
+ * On first access it lazily seeds an empty table — but only ONCE ever per resource
+ * (tracked in `seed_state` via `claimSeed`), so a table the admin later empties is
+ * not refilled. Seed content stays co-located with each module.
  *
  * The table is generic, so column access goes through small local casts.
  */
@@ -13,6 +14,7 @@ import { eq } from "drizzle-orm";
 import type { PgTableWithColumns } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
 import type { Repository } from "./repository";
+import { claimSeed } from "./seed-once";
 import type { Identifiable, ListOptions, ListResult } from "./types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -22,6 +24,7 @@ export class DrizzleRepository<T extends Identifiable> implements Repository<T> 
   private seeded = false;
 
   constructor(
+    private readonly resource: string,
     private readonly table: AnyTable,
     private readonly seed: T[],
   ) {}
@@ -34,6 +37,9 @@ export class DrizzleRepository<T extends Identifiable> implements Repository<T> 
     if (this.seeded) return;
     this.seeded = true;
     if (this.seed.length === 0) return;
+    // Seed at most once, ever. If already claimed (or the marker table is unavailable),
+    // never seed — so deleting every row stays deleted across cold starts.
+    if (!(await claimSeed(this.resource))) return;
     const existing = await getDb().select().from(this.table).limit(1);
     if (existing.length === 0) {
       await getDb().insert(this.table).values(this.seed as any).onConflictDoNothing();
