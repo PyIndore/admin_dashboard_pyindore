@@ -1,7 +1,10 @@
 /** URLs for the hosted public pages (join / confirm / unsubscribe / preferences). */
 
 export function appBaseUrl(): string {
-  return (process.env.APP_BASE_URL || "http://localhost:3001").replace(/\/+$/, "");
+  // Email links (confirm/unsubscribe/preferences) must be absolute + reachable. Override
+  // with APP_BASE_URL; if unset, default to the deployed admin in prod, localhost in dev.
+  const fallback = process.env.NODE_ENV === "production" ? "https://admin.pyindore.com" : "http://localhost:3001";
+  return (process.env.APP_BASE_URL || fallback).replace(/\/+$/, "");
 }
 
 export const joinUrl = () => `${appBaseUrl()}/join`;
