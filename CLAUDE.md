@@ -184,6 +184,13 @@ The public read API is consumed by the **community website**, a separate codebas
 - Don't commit generated files, build artefacts (`.next/`, `build/`), or local env.
 - **Don't commit or push unless explicitly asked.**
 
+### Branching & PR workflow (enforced in both repos)
+- **`main` is protected — NEVER commit or push to it directly.** Direct pushes to `main` are banned.
+- **`dev` is the integration branch; all work branches off `dev`.**
+- **Every change goes on its own branch**, named by type: `feature/…`, `fix/…`, `patch/…`, or `update/…`.
+- Open a **PR from that branch into `dev`**. After it merges into `dev`, `dev` is later merged into `main` for a release.
+- Flow: `feature/x` → PR → `dev` → (later) `dev` → `main`. Same in `community_website`.
+
 ---
 
 ## Project-Specific Conventions
@@ -201,6 +208,7 @@ _Filled in by the AI as conventions emerge — naming, folder layout, domain voc
   - **Theme:** use the ported glass utilities + `python-*`/`dark-*` tokens (+ `.md`, `.preview-bg`) from `globals.css`. **No imports from `community_website`** (both apps deploy independently).
   - **Preview = copied, not imported.** Per-item previews (events/posts/site-config) open in a new tab (`/preview/*`) and render **copies** of the community markup in `src/components/preview/community/*`; keep them in visual sync with `community_website` by hand (drift risk). Live cross-tab updates flow through `src/lib/admin/preview-channel.ts` (localStorage). Add a "Preview" button only where there's a faithful detail view.
   - **Auth gate** lives in `src/proxy.ts` (Next 16's `proxy`, not `middleware`); it only checks cookie presence — `requireSession()` (`src/lib/admin/current-user.ts`) is the authoritative server-side check and now **returns the signed-in `AdminUser`**. The matcher keeps excluding `/api/*`, `/api-docs`, `/api-tester.html`, and the public mailing pages (`/join`, `/subscribe`, `/unsubscribe`, `/preferences`); `/preview/*` stays gated.
+  - **"Refresh site" button** (dashboard header → `lib/admin/website-actions.ts`): purges the community website's ISR cache via its `POST /api/revalidate`, so editors see content changes immediately instead of waiting out the site's revalidate windows. Server-to-server with the shared `REVALIDATE_SECRET` (server-only); endpoint at `COMMUNITY_REVALIDATE_URL`. No-ops with a clear toast when unset.
 - **Admin auth & audit (`src/lib/admin/{password,session,users,login-codes,current-user,auth,user-actions,audit}`):**
   - Human login = **email + password + a 6-digit code** (emailed OTP or an env **backup code**). Passwords are **scrypt**-hashed (`password.ts`) — never store plaintext, never send a hash to the client. The session cookie carries the **userId** (HMAC-signed); don't put roles/secrets in it — load the user via `getCurrentUser()`.
   - **Roles:** the seed **owner** (`admin@pyindore.com`) is the only `owner`; user management is **owner-only** and guarded **server-side** with `requireOwner()` (not just hidden nav). Never create a second `owner` via the UI; never let the owner be disabled/deleted.

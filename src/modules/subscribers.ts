@@ -67,11 +67,21 @@ export async function subscribe(input: SubscribeInput): Promise<{ status: string
   const ts = now();
 
   if (existing) {
-    if (existing.status === "subscribed") return { status: "subscribed" };
-    const updated = await repo.update(existing.id, {
+    // Always enrich with any new profile data the caller provided — someone who gave only
+    // their email via the newsletter and later joins (name/interests/level) must be updated,
+    // not silently ignored. Don't overwrite a field that wasn't provided.
+    const enrich = {
       name: input.name ?? existing.name,
-      interests: input.interests ?? existing.interests,
+      interests: input.interests?.length ? input.interests : existing.interests,
       experienceLevel: input.experienceLevel ?? existing.experienceLevel,
+    };
+    if (existing.status === "subscribed") {
+      // Already in — just save the richer profile; no re-confirm / re-welcome.
+      await repo.update(existing.id, { ...enrich, updatedAt: ts });
+      return { status: "subscribed" };
+    }
+    const updated = await repo.update(existing.id, {
+      ...enrich,
       status,
       confirmToken,
       consentedAt: status === "subscribed" ? ts : existing.consentedAt,
@@ -289,7 +299,18 @@ const adminCreateHandler = (request: Request) =>
     const input = await parseJsonBody(adminCreate, request);
     const email = normEmail(input.email);
     const existing = await repo.findBy((s) => s.email === email);
-    if (existing) return jsonOk(existing, requestId);
+    if (existing) {
+      // Already exists — apply the provided fields rather than silently ignoring them.
+      const updated = await repo.update(existing.id, {
+        name: input.name ?? existing.name,
+        interests: input.interests ?? existing.interests,
+        experienceLevel: input.experienceLevel ?? existing.experienceLevel,
+        tags: input.tags ?? existing.tags,
+        status: input.status ?? existing.status,
+        updatedAt: now(),
+      });
+      return jsonOk(updated ?? existing, requestId);
+    }
     const ts = now();
     const sub: Subscriber = {
       id: crypto.randomUUID(),

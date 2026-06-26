@@ -59,7 +59,7 @@ const seed: SiteConfig = {
     ogImage: null,
   },
   contact: { email: "contact@pyindore.org", location: "Indore, MP" },
-  header: { ctaLabel: "Join Community", ctaHref: "#community" },
+  header: { ctaLabel: "Join Community", ctaHref: "https://admin.pyindore.com/join" },
   nav: [
     { label: "Home", href: "#home", location: "header", order: 0 },
     { label: "About", href: "#about", location: "header", order: 1 },
