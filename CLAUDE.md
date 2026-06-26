@@ -184,6 +184,13 @@ The public read API is consumed by the **community website**, a separate codebas
 - Don't commit generated files, build artefacts (`.next/`, `build/`), or local env.
 - **Don't commit or push unless explicitly asked.**
 
+### Branching & PR workflow (enforced in both repos)
+- **`main` is protected — NEVER commit or push to it directly.** Direct pushes to `main` are banned.
+- **`dev` is the integration branch; all work branches off `dev`.**
+- **Every change goes on its own branch**, named by type: `feature/…`, `fix/…`, `patch/…`, or `update/…`.
+- Open a **PR from that branch into `dev`**. After it merges into `dev`, `dev` is later merged into `main` for a release.
+- Flow: `feature/x` → PR → `dev` → (later) `dev` → `main`. Same in `community_website`.
+
 ---
 
 ## Project-Specific Conventions
